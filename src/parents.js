@@ -1,4 +1,6 @@
 import {icon} from './icons.js'
+import {groups,difficultyList,rewardLimits} from './game.js'
+import {clearCache} from './cache.js'
 import './parents.css'
 
 function familyDialog(type,html){
@@ -45,6 +47,35 @@ function pinField(id,label){
     '<input id="family-'+id+'" type="password" inputmode="numeric" autocomplete="off" minlength="4" maxlength="6" placeholder="4～6 位数字" required></label>'
 }
 
+function confirmClear(onYes){
+  const dialog=familyDialog('confirm',
+    '<h2 id="family-confirm-title" tabindex="-1" autofocus>'+icon('swap')+'清除缓存</h2>'+
+    '<p>是否清除缓存？</p>'+
+    '<small>清除后本地游戏进度会丢失，且无法恢复；游戏将重新开始。</small>'+
+    '<div class="family-confirm-actions">'+
+      '<button type="button" data-clear="no">否</button>'+
+      '<button type="button" data-clear="yes">是</button>'+
+    '</div>')
+  let done=false
+  function close(){
+    if(done)return
+    done=true
+    dialog.close()
+    dialog.remove()
+  }
+  dialog.querySelector('[data-clear="no"]').onclick=close
+  dialog.querySelector('[data-clear="yes"]').onclick=()=>{
+    if(done)return
+    done=true
+    dialog.close()
+    dialog.remove()
+    onYes()
+  }
+  dialog.onclick=ev=>{if(ev.target===dialog)close()}
+  dialog.addEventListener('cancel',ev=>{ev.preventDefault();close()})
+  dialog.showModal()
+}
+
 function limitFields(){
   return '<div class="family-limit">'+
     '<label for="family-limit">每日上限 <input type="number" id="family-limit" required inputmode="numeric" min="0" max="120" step="1"> 分钟</label>'+
@@ -57,7 +88,32 @@ function time(seconds){
   return Math.floor(seconds/60)+'分'+String(seconds%60).padStart(2,'0')+'秒'
 }
 
-export function familyPanel(control){
+function difficultyField(stage,chosen){
+  const list=difficultyList(stage)
+  const active=chosen??list[0].level
+  return '<div class="family-field" data-difficulty-field>'+
+    '<label>答题难度</label>'+
+    '<div class="family-presets family-difficulty" role="group" aria-label="答题难度">'+
+      list.map(d=>'<button type="button" data-difficulty="'+d.level+'" aria-pressed="'+(d.level===active)+'"><b>'+d.label+'</b><small>'+d.detail+'</small></button>').join('')+
+    '</div></div>'
+}
+
+function learningFields(current){
+  return '<div class="family-learn">'+
+    '<div class="family-learn-title">'+icon('math')+'<b>数学学习设置</b></div>'+
+    '<div class="family-field"><label>学段</label>'+
+      '<div class="family-presets family-stages" role="group" aria-label="选择学段">'+
+        groups.map(g=>'<button type="button" data-stage="'+g.level+'" aria-pressed="'+(g.level===current.stage)+'"><b>'+g.label+'</b><small>'+g.detail+'</small></button>').join('')+
+      '</div></div>'+
+    difficultyField(current.stage,current.difficulties?.[current.stage])+
+    '<div class="family-field"><label>每日奖励题数<small>当天答对有金币奖励的题目上限（每题 5 金币）</small></label>'+
+      '<div class="family-presets" role="group" aria-label="每日奖励题数">'+
+        rewardLimits.map(n=>'<button type="button" data-reward="'+n+'" aria-pressed="'+(n===current.reward)+'">'+n+' 题</button>').join('')+
+      '</div></div>'+
+    '</div>'
+}
+
+export function familyPanel(control,learning){
   const rest=restPage()
   const admin=familyDialog('admin',
     '<header><h2 id="family-admin-title" tabindex="-1" autofocus>'+icon('lock')+'家长后台</h2>'+
@@ -71,7 +127,7 @@ export function familyPanel(control){
   const meter=stats.querySelector('i')
   const form=admin.querySelector('form')
   const closeButton=admin.querySelector('.family-close')
-  let mode,base,verifiedPin='',busy=false
+  let mode,base,verifiedPin='',busy=false,chosenStage='',chosenDifficulties={},chosenReward=0
 
   function update(state){
     if(state.locked){
@@ -121,13 +177,43 @@ export function familyPanel(control){
       verify?'请输入家长密码，查看和调整每日上限。':
       setup?'首次使用，请家长设置密码并记好。':'保存后立即生效，今天已玩的时间会保留。'
     const action=storage?'重试':verify?'进入设置':setup?'设置密码并保存':'保存设置'
+    const editable=!!learning&&(setup||mode==='edit')
+    if(editable){
+      const current=learning.snapshot()
+      chosenStage=current.stage
+      chosenDifficulties={...current.difficulties}
+      chosenReward=current.reward
+    }
     form.innerHTML='<p>'+hint+'</p>'+
       (setup||verify?pinField('pin',setup?'设置密码':'家长密码'):'')+
       (setup?pinField('confirm','确认密码'):'')+
       (setup||mode==='edit'?limitFields():'')+
-      (mode==='edit'?'<button type="button" class="family-change" aria-expanded="false">更改家长密码</button><div class="family-new"></div>':'')+
+      (editable?learningFields({stage:chosenStage,difficulties:chosenDifficulties,reward:chosenReward}):'')+
+      (mode==='edit'?'<div class="family-tools"><button type="button" class="family-change" aria-expanded="false">更改家长密码</button><button type="button" class="family-clear">清除缓存</button></div><div class="family-new"></div>':'')+
       '<div class="family-error" role="alert"></div>'+
       '<button type="submit">'+icon(verify?'lock':'check')+action+'</button>'
+    if(editable){
+      const bindDifficulty=()=>{
+        for(const button of form.querySelectorAll('[data-difficulty]'))button.onclick=()=>{
+          chosenDifficulties[chosenStage]=button.dataset.difficulty
+          for(const other of form.querySelectorAll('[data-difficulty]'))other.setAttribute('aria-pressed',String(other.dataset.difficulty===chosenDifficulties[chosenStage]))
+        }
+      }
+      for(const button of form.querySelectorAll('[data-stage]'))button.onclick=()=>{
+        chosenStage=button.dataset.stage
+        for(const other of form.querySelectorAll('[data-stage]'))other.setAttribute('aria-pressed',String(other.dataset.stage===chosenStage))
+        const field=form.querySelector('[data-difficulty-field]')
+        if(field){
+          field.outerHTML=difficultyField(chosenStage,chosenDifficulties[chosenStage])
+          bindDifficulty()
+        }
+      }
+      bindDifficulty()
+      for(const button of form.querySelectorAll('[data-reward]'))button.onclick=()=>{
+        chosenReward=Number(button.dataset.reward)
+        for(const other of form.querySelectorAll('[data-reward]'))other.setAttribute('aria-pressed',String(Number(other.dataset.reward)===chosenReward))
+      }
+    }
     const limit=form.querySelector('#family-limit')
     if(!limit)return
     const presets=form.querySelectorAll('[data-minutes]')
@@ -148,6 +234,13 @@ export function familyPanel(control){
       form.querySelector('.family-error').textContent=''
       if(expand)form.querySelector('#family-new-pin').focus()
     }
+    const clear=form.querySelector('.family-clear')
+    if(clear)clear.onclick=()=>confirmClear(()=>{
+      // 先停掉计时器与监听，避免离开页面前又把旧记录写回本地存储。
+      try{control.dispose?.()}catch{}
+      clearCache()
+      location.replace(location.href.split(/[?#]/)[0])
+    })
   }
 
   function open(){
@@ -217,7 +310,10 @@ export function familyPanel(control){
       verifiedPin=pin
       render('edit')
       admin.querySelector('h2').focus()
-    }else close()
+    }else{
+      if(learning)learning.save({stage:chosenStage,difficulties:chosenDifficulties,reward:chosenReward})
+      close()
+    }
     update(latest)
   }
   admin.addEventListener('cancel',ev=>{ev.preventDefault();close()})

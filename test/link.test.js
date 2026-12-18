@@ -146,16 +146,16 @@ function solve(b) {
   assert.equal(findPair(b),null)
 }
 
-test('thirty levels grow from 30 to 108 tiles with only one pair of each picture',()=>{
+test('thirty levels start at 2x2 and grow to 80 tiles with only one pair of each picture',()=>{
   assert.equal(linkLevels.length,30)
-  assert.deepEqual(linkLevels[0],{level:1,cols:6,rows:5,kinds:15})
-  assert.deepEqual(linkLevels.at(-1),{level:30,cols:12,rows:9,kinds:54})
-  let width=6,height=5
+  assert.deepEqual(linkLevels[0],{level:1,cols:2,rows:2,kinds:2})
+  assert.deepEqual(linkLevels.at(-1),{level:30,cols:10,rows:8,kinds:40})
+  let width=2,height=2
   const pool=new Set()
   for(const [i,spec] of linkLevels.entries()) {
     assert.equal(spec.level,i+1)
-    assert.ok(spec.cols>=width && spec.cols<=12)
-    assert.ok(spec.rows>=height && spec.rows<=9)
+    assert.ok(spec.cols>=width && spec.cols<=10)
+    assert.ok(spec.rows>=height && spec.rows<=8)
     width=spec.cols;height=spec.rows
     const b=createBoard(spec.level,seeded(i+1))
     assert.ok(validBoard(b))
@@ -256,7 +256,7 @@ test('generated and reshuffled boards can be cleared completely, even with fixed
 })
 
 test('stuck saves may be restored and shuffled without filling holes or changing inventory',()=>{
-  const b={level:1,cols:6,rows:5,tiles:Array(30).fill(null)}
+  const b={level:11,cols:6,rows:5,tiles:Array(30).fill(null)}
   b.tiles[0]=b.tiles[7]='dog'
   b.tiles[1]=b.tiles[6]='duck'
   assert.ok(validBoard(b))

@@ -1,3 +1,4 @@
+import {makeDemoSave} from './demo.js'
 import {nameOf,islandName,normalizeProfile} from './profile.js'
 import {setAvatar} from './avatar.js'
 import {openAvatarEditor} from './avatarEditor.js'
@@ -12,6 +13,7 @@ import './library.css'
 import './grove.css'
 import './reef.css'
 import './toybox.css'
+import './sea.css'
 import {petTouch} from './petTouch.js'
 import {toyBox,touchLine,sadLine} from './toybox.js'
 import {oceanSpots} from './oceanWorld.js'
@@ -31,8 +33,12 @@ import {atlas,alignMap,alignLand,alignDoors,alignNeighbors,floatingControls} fro
 import {seaside} from './seaside.js'
 import {makeWorld} from './world.js'
 import {play,say,unlockAudio,hush,setMusicScene,configureAudio,playingAudio} from './sound.js'
-import {pray,catchButterfly,treasureValues,sellTreasure,key,animals,names,gear,toys,cans,login,ingredients,gather,remainingHarvest,newGame,validate,buy,adopt,buyShip,startCooking,finishCooking,redeemInvitation,startGroveRound,feed,love,garden,cropLeft,cropQuestion,answerCrop,fishingLeft,answerFishing,question,answer,give,today,waterAll,hint,canGoOut,moodValue,playWithToy,playerRank,addXp,dailyStatus,rewardLimits} from './game.js'
-import {i,ib,button,hud,makePanel,growthTime,gardenTip,noCropQuiz,skillSpeech,fishing} from './views.js'
+import {readQuestion} from './math.js'
+import {isText,questionText} from './gradeMath.js'
+import {pray,catchButterfly,treasureValues,sellTreasure,key,animals,names,gear,toys,cans,login,ingredients,gather,remainingHarvest,newGame,validate,buy,adopt,buyShip,startCooking,finishCooking,redeemInvitation,startGroveRound,feed,love,garden,cropLeft,cropQuestion,answerCrop,fishingLeft,answerFishing,answerBoatFishing,answerBall,timeoutBall,quickQuestion,question,answer,give,today,waterAll,hint,canGoOut,moodValue,playWithToy,playerRank,addXp,dailyStatus,rewardLimits,groups,difficultyList,difficultyOf,petCareStatus,patPetMood,setSail,endBoatTrip,startBallPlay,spendFullness,recordBallResult,settleMood,ballGemInfo,ballGemCount,ballHitRewards} from './game.js'
+import {clockHandAngles,clockText} from './clock.js'
+import {ballTimeLimit} from './seaPlay.js'
+import {i,ib,button,big,hud,makePanel,growthTime,gardenTip,noCropQuiz,skillSpeech,fishing} from './views.js'
 
 const $=sel=>document.querySelector(sel)
 const game=$('#game'),dialog=$('#dialog'),bar=$('#hud'),action=$('#action'),land=$('#landmarks')
@@ -41,18 +47,58 @@ let grove=null,groveResult=null,reefAction=null,nextSong=0
 let s=newGame(),world=null,page='',sub='',read='',q=null,which=0,restore=null,loaded=true
 let going=false,toastTimer,waitingSave=false
 let indoors=false,night=false,room='',toDoor='',aisle='food'
-let heartCue,trailIndex=-1
-let opening=true,mini=null,lastRank,prevXp=0
+let heartCue,trailIndex=-1,pendingHarvest=''
+let opening=true,mini=null,lastRank,prevXp=0,boatTripCaught=false,boatWithPet=false
+let swimQuiz=null,swimHitCount=0,swimFailReason='wrong',swimStarted=false,swimActive=false,swimToastUntil=0,swimGemQueue=[],swimLeaving=false,swimLeaveTimer=0
+let careBubble=null,careBubbleUntil=0
+const careWarn={hungry:false,sad:false},careSigs={},petResting={}
 const welcome=$('#welcome')
 const companion=()=>s.friends[s.active]
 const nightSignal=makeNightSignal()
+const params=new URLSearchParams(location.search)
+const demo=params.has('demo'),kinder=params.has('k')
 try{
-  const saved=localStorage.getItem(key)
+  const saved=demo?JSON.stringify(makeDemoSave()):localStorage.getItem(key)
   if(saved)s=validate(JSON.parse(saved))
+  if(demo&&saved)localStorage.setItem(key,saved)
 }catch{loaded=false}
+// 体验档位必须独立于存档读取：即使本地存档损坏，?k / ?demo 也应生效。
+if(kinder&&!demo){
+  s.group='k'
+  s.difficulties={...s.difficulties,k:'10'}
+  s.level=String(difficultyOf('k','10').range)
+  try{localStorage.setItem(key,JSON.stringify(s))}catch{}
+}
 let locked=false,editor=null
 const playLimit=createPlayLimit({onChange:syncLimit})
-const family=familyPanel(playLimit)
+// 学段、该学段内部难度与每日奖励均由家长后台管理：仅认证后写入存档。
+// 难度由家长直接选择，不再随连对自动升档。
+const learning={
+  snapshot(){return {stage:s.group,difficulties:{...s.difficulties},reward:s.limit}},
+  save({stage,difficulties:picked,reward}){
+    let changed=false
+    if(groups.some(g=>g.level===stage)&&s.group!==stage){s.group=stage;q=null;changed=true}
+    if(picked&&typeof picked==='object'){
+      for(const g of groups){
+        const code=picked[g.level]
+        if(difficultyList(g.level).some(d=>d.level===code)&&s.difficulties[g.level]!==code){
+          s.difficulties[g.level]=code
+          if(g.level===s.group)q=null
+          changed=true
+        }
+      }
+    }
+    s.level=String(difficultyOf(s.group,s.difficulties[s.group]).range)
+    if(rewardLimits.includes(Number(reward))&&s.limit!==Number(reward)){s.limit=Number(reward);changed=true}
+    if(!changed)return
+    commit()
+    if(page==='settings')show('settings','',false)
+    const label=groups.find(g=>g.level===s.group)?.label
+    const diff=difficultyOf(s.group,s.difficulties[s.group])
+    message('学习设置已更新 · '+label+' '+diff.label,'check',2200)
+  }
+}
+const family=familyPanel(playLimit,learning)
 
 function applyProfile(){
   setAvatar(s.profile)
@@ -149,9 +195,31 @@ function save(){
     if(!waitingSave){setTimeout(()=>message('未能保存，请导出进度','bag',4500),250);waitingSave=true}
   }
 }
+function updateClock(){
+  const clock=bar.querySelector('.sky-clock')
+  if(!clock)return
+  const {hour,minute}=clockHandAngles()
+  const hand=clock.querySelector('[data-clock-hour]')
+  const minuteHand=clock.querySelector('[data-clock-minute]')
+  if(hand)hand.setAttribute('transform','rotate('+hour.toFixed(2)+' 50 50)')
+  if(minuteHand)minuteHand.setAttribute('transform','rotate('+minute.toFixed(2)+' 50 50)')
+}
+// 左上角头像下方的时钟在顶部中间出现交互图像（钓鱼 / 挖蛤蜊 / 食材篮 / 祈福等区域按钮，
+// 以及答题宝箱、鱼群）或出海 / 游泳提示条时暂时收起，消失后再显示。
+function syncClockCover(){
+  const clock=bar.querySelector('.sky-clock')
+  if(!clock)return
+  const regions=land.querySelector('.region-actions')
+  const regionBusy=regions&&!regions.hidden&&regions.childElementCount>0
+  const fishBusy=page==='fishing'&&!q?.done
+  // 出海 / 游泳页顶部有居中提示条，同样属于「顶部中间的交互信息」。
+  const seaBusy=page==='boat'||page==='swim'
+  clock.classList.toggle('covered',!!(regionBusy||fishBusy||seaBusy))
+}
 function redraw(){
   lastMood=moodSignature()
   bar.innerHTML=hud(s)
+  updateClock()
   land.innerHTML=floatingControls(s)
   land.querySelector('.floater.heart').hidden=true
   world.updateTrees(remainingHarvest(s,'apple'),remainingHarvest(s,'wood'))
@@ -188,8 +256,13 @@ function show(pageName='',section='',speak=true){
   gestures.cancel()
   closeToys()
   const current=page
+  if(current!==pageName&&careBubble){careBubble.hidden=true;careBubbleUntil=0}
+  const enteringBoat=pageName==='boat'&&current!=='boat'&&current!=='boatFishing'
   if(current==='far')world.stopFar()
   if(current==='sailing')world.setSailing(null)
+  // 出海/海上钓鱼之间切换时保留船当前的海面位置；离开它们才回到码头。
+  if((current==='boat'||current==='boatFishing')&&!['boat','boatFishing'].includes(pageName))world.setBoating(false)
+  if(current==='swim'){world.setSwim(false);clearSwimQuiz();swimStarted=false;swimActive=false;swimHitCount=0;swimGemQueue=[];swimLeaving=false;clearTimeout(swimLeaveTimer)}
   if(current==='trail'){world.setTrail(-1);trailIndex=-1}
   if(current!==pageName)hush()
   page=pageName
@@ -207,9 +280,20 @@ function show(pageName='',section='',speak=true){
   if(mini){mini.dispose();mini=null;world.setSeaside(null)}
   toast.classList.remove('show')
   action.innerHTML=''
-  game.dataset.mode=page==='map'?'hunt':page==='fishing'?'fishing':page?'dialog':'island'
-  const reel=page==='fishing'&&q?.done&&current===page
-  world.setFishing(page==='fishing',reel?q.options.indexOf(q.reward?.miss?q.tried[0]:q.answer):-1,!!q?.reward?.miss)
+  game.dataset.mode=page==='map'?'hunt':page==='fishing'||page==='boatFishing'?'fishing':page?'dialog':'island'
+  // 每次切换页面都同步宠物是否跟随：饱食低于 10 在家休息的宠物不会继续跟在身后。
+  world.setPet(s.active,companion().outfit,canGoOut(companion()))
+  // 出海/游泳的底部按钮必须盖过常驻导航，否则会被导航条截走点击。
+  game.classList.toggle('sea-mode',page==='boat'||page==='swim')
+  const boatFishPage=page==='boatFishing'
+  const reel=(page==='fishing'||boatFishPage)&&q?.done&&current===page
+  // 鱼的条数必须与当前题目选项数一致：比大小只有两个选项（两条鱼），
+  // 加减法有三个选项（三条鱼）。首次进入时 q 还没生成，按当前学段预判。
+  const fishCount=page!=='fishing'&&!boatFishPage?3:Math.min(3,Math.max(1,
+    (q?.fishing?q.options.length:s.group==='k'?2:3)||3))
+  const caught=reel?q.options.indexOf(q.reward?.miss?q.tried[0]:q.answer):-1
+  world.setFishing(page==='fishing',page==='fishing'?caught:-1,!!q?.reward?.miss,fishCount)
+  world.setBoatFishing(boatFishPage,boatFishPage?caught:-1,!!q?.reward?.miss,fishCount)
   reefAction=null
   const sea=page==='ocean'||page==='reef'
   world.setOcean(sea?Number(sub): -1)
@@ -252,6 +336,87 @@ function show(pageName='',section='',speak=true){
       message('返航啦！','ship',2400,'欢迎回来，小船长！')
     })
     say('出发啦！')
+    return
+  }
+  if(page==='boat'){
+    dialog.innerHTML='';world.showPet(null)
+    game.dataset.mode='sailing'
+    action.innerHTML='<div class="sea-topline">'+i('ship')+'点一下海面，小船就开过去！</div>'+
+      '<div class="sea-actions">'+button('say',i('speak'),'sea-say')+
+      button('seaFishing',i('fish')+'<span>海上钓鱼</span>','big gold')+
+      button('ashore',i('house')+'<span>靠岸</span>','big gold')+'</div>'
+    world.setBoating(true)
+    if(enteringBoat){
+      const sail=setSail(s)
+      boatTripCaught=false
+      boatWithPet=!!sail.withPet
+      save();redraw()
+      if(sail.withPet){
+        const cut=Math.abs(sail.fullness)
+        message('出海啦！宠物饱食 -'+cut+(sail.first?'　心情 +5':''),'ship',2300,
+          sail.first?'出海啦！宠物饱食减'+cut+'点，心情加五点！':'出海啦！宠物饱食减'+cut+'点！')
+      }else message('出海啦！','ship',2300,'出海啦！')
+    }else if(current==='boatFishing'){
+      read='回到小船啦！可以继续点海上钓鱼，也可以靠岸回家。'
+      say(read)
+    }else{
+      read='坐稳啦！点一下海面，小船就开过去。可以海上钓鱼，也可以靠岸回家。'
+      say(read)
+    }
+    return
+  }
+  if(page==='swim'){
+    dialog.innerHTML='';world.showPet(null)
+    // 游泳需要全程流畅动画，不能按 dialog 的 8fps 节流。
+    game.dataset.mode='sailing'
+    if(current!=='swim'){swimHitCount=0;swimStarted=false;swimActive=false;swimGemQueue=[];swimLeaving=false}
+    action.innerHTML='<div class="sea-topline" data-swim-tip'+(swimStarted?' hidden':'')+'>'+i('ring')+'点水面游过去，点小球开始击球！</div>'+
+      '<div class="swim-best" data-swim-best>'+i('star')+'今日最高连击 '+s.ballBest+' 次</div>'+
+      '<div class="swim-gems" data-swim-gems>'+i('diamond')+'今日已获宝石 '+ballGemCount(s)+' 颗</div>'+
+      '<div class="swim-streak" data-swim-streak'+(swimActive?'':' hidden')+'>'+i('ball')+'连续击飞 '+swimHitCount+' 次</div>'+
+      '<div class="swim-quiz" data-swim-quiz hidden></div>'+
+      '<div class="swim-record" data-swim-record hidden></div>'+
+      '<div class="sea-actions">'+button('say',i('speak'),'sea-say')+
+      button('ashore',i('house')+'<span>上岸</span>','big gold')+'</div>'
+    const handlers={
+      beforeBall(){
+        // 宠物已回家休息或正在自动退出泳池时，不再弹开始击球提示。
+        if(swimLeaving||!canGoOut(companion()))return false
+        showSwimGemPrompt()
+        return false
+      },
+      hit(count){
+        swimHitCount=count
+        // 击球过程中持续显示当前连续击飞次数，结束再隐藏。
+        updateSwimStreak(count,true)
+        // 连击 10、20…里程碑的宝石奖励（创纪录额外宝石在本局结束时结算）。
+        const rewards=ballHitRewards(s,count)
+        if(rewards.length){
+          commit()
+          updateSwimGems()
+          for(const reward of rewards)queueSwimGem(reward.gem)
+        }
+        // 本次连续击球超过历史最高时，右上角实时刷新。
+        if(count>s.ballBest)updateSwimBest(count)
+      },
+      ask(count){beginSwimAsk(count)},
+      fail(count){finishSwimFail(count)},
+      mode(){
+        swimHitCount=0;swimStarted=true;swimActive=true
+        updateSwimStreak(0,true)
+        const tip=action.querySelector('[data-swim-tip]')
+        if(tip)tip.hidden=true
+        say('击球开始！答对题目，人物就会自动游到落点把球打回去。')
+      },
+      sound(name){play(name)}
+    }
+    world.setSwim(true,handlers)
+    if(current!=='swim'){
+      // 跟随人物游泳不再消耗宠物饱食。
+      save();redraw()
+      read='和伙伴一起下水啦！点水面游过去，点小球开始快问快答击球。'
+      say(read)
+    }
     return
   }
   if(page==='library'){
@@ -298,8 +463,21 @@ function show(pageName='',section='',speak=true){
     mini=seaside(page,{s,world,host:action,save,commit,burst})
     return
   }
+  if(page==='boatFishing'){
+    // 海上钓鱼：沿用岸上钓鱼出题逻辑，人物和宠物并排坐在当前海面的小船上钓鱼。
+    if(!q||current!==page||!q.fishing)q=question(s,'greater')
+    dialog.innerHTML='';world.showPet(null)
+    const result=fishing(q,s,true)
+    action.innerHTML=result.html
+    const next=action.querySelector('[data-act="next"]')
+    if(next){next.disabled=true;setTimeout(()=>{next.disabled=false},1250)}
+    read=result.read
+    if(speak)say(read)
+    return
+  }
   if(page==='fishing'){
-    if(!q||current!==page)q=question(s)
+    // 钓鱼题：幼儿园出比大小（两条鱼），幼儿园以上出加减法（三条鱼）。
+    if(!q||current!==page||!q.fishing)q=question(s,'greater')
     dialog.innerHTML=''
     world.showPet(null)
     const result=fishing(q,s)
@@ -320,7 +498,9 @@ function show(pageName='',section='',speak=true){
     }
     return
   }
-  if(page==='math'&&(!q||current!=='math'))q=question(s)
+  // 摘苹果的数数题由 pickTree 预设，show 不得覆盖；离开答题页则清理待摘标记。
+  if(page!=='math'&&pendingHarvest)pendingHarvest=''
+  if(page==='math'&&!pendingHarvest&&(!q||current!=='math'))q=question(s)
   const view=['exchange','mushrooms','mushroomResult'].includes(page)
     ?grovePanel(s,page,page==='mushroomResult'?groveResult:null,night):makePanel(s,page,sub,q,which)
   read=page==='math'?rewardSpeech(view.read):view.read
@@ -400,6 +580,320 @@ function touchPet(id,e){
   if(!available(id)||opening||world.playing||playingWith||askBox.open||sleeping)return
   gestures.press({id,place:page,x:e?.clientX,y:e?.clientY})
 }
+const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+function quizPrompt(q){
+  if(q.kind==='greater')return '比 '+q.a+' 大的数是哪一个？'
+  if(isText(q))return q.prompt
+  return questionText(q)+' = ？'
+}
+function syncSwimTip(){
+  const tip=action.querySelector('[data-swim-tip]')
+  if(tip)tip.hidden=!!swimQuiz||swimStarted
+}
+function updateSwimStreak(count=swimHitCount,show=true){
+  const el=action.querySelector('[data-swim-streak]')
+  if(!el)return
+  el.innerHTML=i('ball')+'连续击飞 '+count+' 次'
+  el.hidden=!show
+}
+function renderSwimQuiz(){
+  const box=action.querySelector('[data-swim-quiz]')
+  if(!box)return
+  if(!swimQuiz){
+    box.hidden=true;box.innerHTML=''
+    syncSwimTip()
+    return
+  }
+  syncSwimTip()
+  const {q,limit}=swimQuiz
+  box.hidden=false
+  box.innerHTML='<div class="quiz-prompt">'+escapeHtml(quizPrompt(q))+'</div>'+
+    '<div class="quiz-options">'+q.options.map(n=>{
+      const text=String(n)
+      const cls='quiz-opt'+(typeof n==='string'&&!/^\d+(\.\d+)?$/.test(n)?' text':'')+(text.length>3?' wide':'')+(text.length>5?' long':'')
+      return button('ballAnswer:'+encodeURIComponent(text),'<span>'+escapeHtml(text)+'</span>',cls,'选 '+escapeHtml(text))
+    }).join('')+'</div>'+
+    '<div class="quiz-timer"><b data-quiz-left>'+Math.ceil(limit)+'</b> 秒<span class="quiz-bar"><em data-quiz-bar></em></span></div>'
+}
+function updateSwimBest(best=s.ballBest){
+  const el=action.querySelector('[data-swim-best]')
+  if(el)el.innerHTML=i('star')+'今日最高连击 '+best+' 次'
+}
+function updateSwimGems(){
+  const el=action.querySelector('[data-swim-gems]')
+  if(el)el.innerHTML=i('diamond')+'今日已获宝石 '+ballGemCount(s)+' 颗'
+}
+// 开始击球时在泳池里的宠物头顶显示当前饱食与心情。
+function showSwimPetCare(ms=2600){
+  if(page!=='swim'||!action)return
+  showPetCareBubble(undefined,undefined,s.active,ms)
+}
+function clearSwimQuiz(){
+  if(swimQuiz?.timer)clearInterval(swimQuiz.timer)
+  swimQuiz=null
+  const box=action.querySelector('[data-swim-quiz]')
+  if(box){box.hidden=true;box.innerHTML=''}
+  syncSwimTip()
+}
+function beginSwimAsk(count){
+  if(page!=='swim')return
+  clearSwimQuiz()
+  const q=quickQuestion(s)
+  const limit=ballTimeLimit(count)
+  swimHitCount=count
+  swimQuiz={q,hits:count,limit,deadline:Date.now()+limit*1000,locked:false,pausedAt:0,gemPausedAt:0,timer:null}
+  renderSwimQuiz()
+  // 语音朗读用中文算式（减法读「减去」），避免 TTS 跳过减号。
+  read=readQuestion(q)
+  swimQuiz.timer=setInterval(updateSwimTimer,100)
+  updateSwimTimer()
+  // 每一题（包括高连击后的短时限题目）都保持语音朗读。
+  if(s.sound)say(read)
+  play('open')
+}
+function updateSwimTimer(){
+  const z=swimQuiz
+  if(!z||z.locked||z.pausedAt)return
+  // 击球宝石弹窗打开时暂停倒计时，关闭后继续。
+  const blocked=action.querySelector('[data-swim-gem],[data-swim-prompt]')
+  if(blocked){
+    if(!z.gemPausedAt)z.gemPausedAt=Date.now()
+  }else if(z.gemPausedAt){
+    z.deadline+=Date.now()-z.gemPausedAt;z.gemPausedAt=0
+  }
+  const remain=Math.max(0,(z.deadline-(z.gemPausedAt||Date.now()))/1000)
+  const left=action.querySelector('[data-quiz-left]'),bar=action.querySelector('[data-quiz-bar]')
+  if(left)left.textContent=String(Math.ceil(remain))
+  if(bar)bar.style.width=Math.max(0,Math.min(100,remain/z.limit*100))+'%'
+  const timer=action.querySelector('.quiz-timer')
+  if(timer)timer.classList.toggle('low',remain<=2.5)
+  if(remain<=0&&!z.gemPausedAt)expireSwimQuiz()
+}
+function answerSwimOption(n){
+  const z=swimQuiz
+  if(page!=='swim'||!z||z.locked)return
+  const result=answerBall(s,z.q,n)
+  if(result===null)return
+  z.locked=true
+  if(z.timer)clearInterval(z.timer)
+  clearSwimQuiz()
+  if(result.miss){
+    swimFailReason='wrong'
+    commit()
+    play('retry')
+    world.swimAnswer(false)
+  }else{
+    commit()
+    play('correct')
+    if(result.rewarded)burst('coin',9)
+    world.swimAnswer(true)
+    if(result.rewarded)message('答对啦！金币 +'+result.coins+(s.ballDay.paid>=10?'　今日击球金币领完啦':''),'coin',1500)
+  }
+}
+function expireSwimQuiz(){
+  const z=swimQuiz
+  if(page!=='swim'||!z||z.locked)return
+  z.locked=true
+  if(z.timer)clearInterval(z.timer)
+  timeoutBall(s,z.q)
+  clearSwimQuiz()
+  swimFailReason='timeout'
+  commit()
+  play('retry')
+  world.swimAnswer(false)
+}
+function showBoatGem(gem){
+  if(!action)return
+  const overlay=document.createElement('div')
+  overlay.className='sea-curtain gem-chest'
+  overlay.dataset.boatGem=''
+  overlay.innerHTML='<section class="sea-card" role="dialog" aria-modal="true" aria-label="钓到宝石">'+
+    '<div class="sea-crown">'+i(gem)+'</div>'+
+    '<h2>恭喜你钓到一个宝石</h2>'+
+    '<div class="sea-bonus">'+i(gem)+names[gem]+' +1</div>'+
+    '<div class="sea-actions">'+big('gemOk','check','太棒啦','gold')+'</div></section>'
+  action.append(overlay)
+}
+function showSwimGemPrompt(){
+  if(!action||page!=='swim')return
+  if(action.querySelector('[data-swim-prompt]'))return
+  const info=ballGemInfo(s)
+  const overlay=document.createElement('div')
+  overlay.className='sea-curtain gem-chest'
+  overlay.dataset.swimPrompt=''
+  overlay.innerHTML='<section class="sea-card" role="dialog" aria-modal="true" aria-label="击球宝石提示">'+
+    '<div class="sea-crown">'+i('diamond')+'</div>'+
+    '<h2>水上击球</h2>'+
+    '<div class="sea-bonus gem-prompt-text">'+info.lines.map(line=>'<span class="gem-prompt-line">'+escapeHtml(line)+'</span>').join('')+'</div>'+
+    '<div class="sea-actions">'+big('swimPromptOk','check',info.kind==='capped'?'继续练习':'开始击球','gold')+'</div></section>'
+  action.append(overlay)
+}
+function queueSwimReward(reward){
+  if(!reward?.gem)return
+  if(action?.querySelector('[data-swim-gem]')){swimGemQueue.push(reward);return}
+  showSwimGemReward(reward)
+}
+function queueSwimGem(gem){
+  if(gem)queueSwimReward({type:'streak',gem})
+}
+function queueSwimRecord(count,res){
+  if(res?.gem)queueSwimReward({type:'record',gem:res.gem,count,mood:res.mood||0})
+}
+function showSwimGemReward(reward){
+  const item=typeof reward==='string'?{type:'streak',gem:reward}:reward
+  const gem=item?.gem
+  if(!action||!gem)return
+  const record=item.type==='record'
+  const overlay=document.createElement('div')
+  overlay.className='sea-curtain gem-chest'
+  overlay.dataset.swimGem=''
+  overlay.innerHTML='<section class="sea-card" role="dialog" aria-modal="true" aria-label="'+(record?'击球当日首次创纪录':'击球获得宝石')+'">'+
+    '<div class="sea-crown">'+i(gem)+'</div>'+
+    '<h2>'+(record?'恭喜当日首次破纪录':'恭喜获得一颗宝石')+'</h2>'+
+    (record?'<div class="sea-bonus">获得一颗宝石</div>':'')+
+    '<div class="sea-bonus">'+i(gem)+names[gem]+' +1</div>'+
+    (record?'<div class="record-mood">连续击飞 '+item.count+' 次'+(item.mood?'　心情 +'+item.mood:'')+'</div>':'')+
+    '<div class="sea-actions">'+big('gemOk','check','太棒啦','gold')+'</div></section>'
+  action.append(overlay)
+  play('collect')
+  if(s.sound)say(record?'恭喜当日首次破纪录，获得一颗宝石！':'恭喜获得一颗宝石！')
+}
+function showSwimRecord(count,res){
+  const box=action.querySelector('[data-swim-record]')
+  if(!box)return
+  const care=petCareStatus(s)
+  const careLine=care.hungry||care.sad?'<div class="record-care">'+(care.hungry?i('satiety')+'该给宠物做饭了　':'')+(care.sad?i('sad')+'和宠物玩玩具或者小游戏吧':'')+'</div>':''
+  box.hidden=false
+  box.innerHTML='<div class="record-card">'+
+    '<div class="record-title">'+i('star')+'恭喜创造新纪录！</div>'+
+    '<div class="record-score">连续击飞 <b>'+count+'</b> 次</div>'+
+    (res.first&&res.mood?'<div class="record-mood">每日首次创纪录　心情 +'+res.mood+'</div>':'')+
+    careLine+'<div class="row">'+big('recordOk','check','太棒啦','gold')+'</div></div>'
+}
+function finishSwimFail(count){
+  if(page!=='swim')return
+  clearSwimQuiz()
+  swimActive=false
+  updateSwimStreak(0,false)
+  // 每次击球游戏的饱食消耗已在开始击球时扣除（-2），结束时不再扣。
+  swimHitCount=0
+  const res=recordBallResult(s,count)
+  save();redraw()
+  updateSwimBest(res.best)
+  updateSwimGems()
+  if(res.first){
+    // 当日首次创最高连击：本局结束时才发宝石并单独弹窗，不再弹旧的创纪录卡片。
+    queueSwimRecord(count,res)
+    world.ballCelebrate()
+    burst('star',18)
+    play('correct')
+  }else if(res.record){
+    showSwimRecord(count,res)
+    world.ballCelebrate()
+    burst('star',18)
+    play('correct')
+    say('恭喜创造新纪录！连续击飞'+count+'次！')
+  }else{
+    const line=swimFailReason==='timeout'?'时间到啦，没关系，点击小球再来一次吧':'答错了，没关系，点击小球再来一次吧'
+    play('retry')
+    swimToastUntil=performance.now()+3000
+    message(line,'ball',2800,line)
+  }
+}
+const careLines={
+  both:['该给宠物做饭了！','和宠物玩玩具或者小游戏吧！'],
+  hungry:'宠物饱食低于四十啦，该给宠物做饭了！',
+  sad:'宠物心情低于四十啦，和宠物玩玩具或者小游戏吧！'
+}
+function carePrompt(force=false){
+  if(opening||sleeping||askBox.open)return false
+  const st=petCareStatus(s)
+  if(!st.hungry)careWarn.hungry=false
+  if(!st.sad)careWarn.sad=false
+  const hungry=st.hungry&&(force||!careWarn.hungry)
+  const sad=st.sad&&(force||!careWarn.sad)
+  if(!hungry&&!sad)return false
+  if(hungry)careWarn.hungry=true
+  if(sad)careWarn.sad=true
+  if(hungry&&sad){message('该给宠物做饭了，和宠物玩玩具或者小游戏吧','satiety',3600,careLines.both);return true}
+  if(hungry){message('该给宠物做饭了','satiety',3200,careLines.hungry);return true}
+  message('和宠物玩玩具或者小游戏吧','sad',3200,careLines.sad)
+  return true
+}
+function petHeadPoint(id){
+  if(page==='pets'){
+    const rect=$('#model')?.getBoundingClientRect()
+    return rect?[rect.left+rect.width/2,rect.top+rect.height*.34]:null
+  }
+  if(page==='home'){
+    const el=document.querySelector('.occupant[data-pet="'+id+'"]'),rect=el?.getBoundingClientRect()
+    return rect?[rect.left+rect.width/2,rect.top+rect.height*.06]:null
+  }
+  return null
+}
+function careSignature(id){
+  const p=s.friends[id]
+  return p.fullness+'|'+moodValue(p)+'|'+(p.resting?1:0)
+}
+function showPetCareBubble(x,y,id=s.active,ms=2600){
+  const c=petCareStatus(s,Date.now(),id)
+  if(!careBubble){
+    careBubble=document.createElement('div')
+    careBubble.className='pet-care-bubble'
+    $('#sparkles').append(careBubble)
+  }
+  // 两列：第一列饱食，第二列心情；始终使用被点击/变化宠物自己的数据。
+  careBubble.innerHTML='<span>'+i('satiety')+'饱食 '+c.fullness+'</span><span>'+i(c.mood<40?'sad':'mood')+'心情 '+c.mood+'</span>'
+  careBubble.hidden=false
+  careBubble.dataset.pet=id
+  if(Number.isFinite(x+y)){
+    careBubble.dataset.follow=''
+    careBubble.style.left=x+'px';careBubble.style.top=(y-24)+'px'
+  }else{
+    careBubble.dataset.follow='pet'
+  }
+  careSigs[id]=careSignature(id)
+  const showMs=Math.max(600,Number(ms)||2600)
+  careBubbleUntil=performance.now()+showMs
+  clearTimeout(showPetCareBubble.timer)
+  showPetCareBubble.timer=setTimeout(()=>{if(careBubble)careBubble.hidden=true},showMs+100)
+}
+// 每次宠物饱食/心情变化时，把当前数值显示在该宠物头顶。
+function checkCareBubbles(){
+  if(opening||sleeping)return
+  for(const id of Object.keys(s.friends)){
+    const sig=careSignature(id),old=careSigs[id]
+    if(old===undefined){careSigs[id]=sig;continue}
+    if(old===sig)continue
+    // 只有宠物在当前画面可见（或回到小岛可见）时才消费这次变化并显示气泡。
+    if(page===''){
+      if(id===s.active&&canGoOut(s.friends[id]))showPetCareBubble(undefined,undefined,id)
+    }else if(page==='pets'){
+      if(id===s.active){const pt=petHeadPoint(id);if(pt)showPetCareBubble(pt[0],pt[1],id)}
+    }else if(page==='home'&&s.residents.includes(id)){
+      const pt=petHeadPoint(id);if(pt)showPetCareBubble(pt[0],pt[1],id)
+    }
+  }
+}
+// 宠物饱食低于 10 会自动回家休息；提示主人，并在休息结束时刷新显示。
+function syncPetRestNotices(){
+  let changed=false
+  for(const [id,p] of Object.entries(s.friends)){
+    if(!Object.hasOwn(petResting,id)){petResting[id]=p.resting;continue}
+    const was=petResting[id]
+    if(was===p.resting)continue
+    petResting[id]=p.resting
+    changed=true
+    if(p.resting&&id===s.active){
+      const line='宠物饱食低于10了，已经自己回家休息了'
+      message(line,'satiety',3800,line)
+    }
+  }
+  if(!changed)return
+  save()
+  if(page==='home'||page==='pets')show(page,sub,false)
+  else redraw()
+}
 function patPet({id,place,x,y}){
   if(place!==page||!available(id)||world.playing||askBox.open)return
   if(page==='pets')world.celebrate()
@@ -408,6 +902,7 @@ function patPet({id,place,x,y}){
   going=false;toDoor=''
   play(animals[id].voice)
   const yarn=love(s,1,id)
+  const pat=patPetMood(s,id)
   commit()
   if(Number.isFinite(x+y)){
     const hand=document.createElement('div')
@@ -418,8 +913,19 @@ function patPet({id,place,x,y}){
     setTimeout(()=>hand.remove(),920)
     burst('heart',5,x,y)
   }
+  // 头顶显示被抚摸宠物自己的饱食和心情（两列小气泡，位于宠物上方）。
+  if(page===''){
+    showPetCareBubble(undefined,undefined,id)
+  }else{
+    const pt=petHeadPoint(id)
+    if(pt)showPetCareBubble(pt[0],pt[1],id)
+    else showPetCareBubble(x,y,id)
+  }
   if(page==='pets')show('pets',sub,false)
-  message(s.friends[id].name+'　爱心 +1'+(yarn?'　毛线 +1':''),'heart',1500)
+  const c=petCareStatus(s,Date.now(),id)
+  const moodLine=pat?.capped?'今天摸满 5 次啦':pat?.mood?'心情 +'+pat.mood:'心情满啦'
+  message(s.friends[id].name+'　'+moodLine+'　饱食 '+c.fullness+'　心情 '+c.mood+(yarn?'　毛线 +1':''),'heart',1900)
+  carePrompt()
 }
 function drawToys(){
   const view=toyBox(s,playingWith,page!=='far')
@@ -542,11 +1048,19 @@ function onMove(project,p,moving,t,fish,pos,trailPoint,elf){
     return
   }
   if(mini){mini.align(project);return}
-  if(page==='fishing'){
+  if(page==='fishing'||page==='boatFishing'){
     fish?.forEach((point,index)=>position(action.querySelector('.fish-'+index),point))
   }else if(page==='map'){
     alignMap(action,position,project,pos)
-  }else if(!page){
+  }else if(!page||page==='swim'){
+    if(careBubble&&!careBubble.hidden&&careBubble.dataset.follow==='pet'){
+      // 泳池页也复用宠物头顶气泡：按泳池场景里的宠物位置跟随。
+      const lift=page==='swim'?1.2:animals[s.active].heartY+(companion().outfit==='bee'?.29:0)+.32
+      const [bx,by]=project(p.x,p.y+lift,p.z)
+      careBubble.style.left=bx+'px';careBubble.style.top=by+'px'
+    }
+    // 泳池场景只跟随宠物气泡，不处理小岛上的其他悬浮元素。
+    if(page==='swim')return
     if(toast.dataset.signal&&toast.classList.contains('show')){
       if(moving)toast.classList.remove('show')
       else alignSignal(project)
@@ -648,7 +1162,7 @@ function prayAtFountain(){
     })
   },true)
 }
-function travel(k){
+function travel(k,line){
   const point=places[k]
   if(!point)return
   show()
@@ -664,29 +1178,46 @@ function travel(k){
       if(!s.blessing.surprise){alreadyPrayed();return}
       message('星光蝶在等你','starwing',2100,'跟着星光蝶去找宝藏吧！')
     }else if(k==='mist'&&playerRank(s).level>=30)message('雾散啦！','islands',1700,'雾散啦！点一下桥，去岛外看看吧！')
-    else message(k==='mist'?'30 级雾散':point.name,point.icon,1750,point.line)
+    else message(k==='mist'?'30 级雾散':line||point.name,point.icon,line?2400:1750,line||point.line)
     play('open')
   },true)
 }
-let lastPick=0,helloIndex=0
+let lastPick=0,helloIndex=0,picking=false
 function pickTree(id){
-  if(page||!Object.hasOwn(treeSites,id)||going||performance.now()<lastPick+770)return
+  // 不依赖共享的 going 标记：它可能被别处的走位残留占住，导致点了完全没反应。
+  if(page||!Object.hasOwn(treeSites,id)||picking)return
   const tree=treeSites[id],fruit=id==='apple'
+  if(performance.now()<lastPick+770)return
   if(!remainingHarvest(s,id)){
     message('今天收完啦，明天再来',id,2600,fruit?'今天的苹果都摘完啦，明天再来吧！':'今天的木头都捡完啦，明天再来吧！')
     return
   }
-  going=true;toDoor=''
+  picking=true
+  // 兜底解锁：走位回调万一没触发，也不能让树永久点不动。
+  const unlock=setTimeout(()=>{picking=false},1800)
+  world.cancelMove()
   world.moveTo(...tree.land,()=>{
-    going=false
-    if(page||!gather(s,id))return
-    lastPick=performance.now()
-    commit();play(fruit?'grow':'collect')
-    const n=remainingHarvest(s,id)
-    message(names[id]+' +1　'+(n?'还剩 '+n:'明天再来'),id,2050,fruit?'摘到一个苹果！':'捡到一根木头！')
-    const [x,y]=world.project(tree.tree[0],1.94,tree.tree[1])
-    burst('star',6,x,y)
+    clearTimeout(unlock);picking=false
+    if(page)return
+    // 摘苹果前先做数数题（摇树掉落 N 个，问一共几个），答对才掉落。
+    // 用 question(s,'count') 生成，确保注册到 currentQuestions 并带齐 tried/hint/done。
+    if(fruit){
+      pendingHarvest=id
+      q=question(s,'apple');show('math')
+      return
+    }
+    harvestTree(id)
   },true)
+}
+function harvestTree(id){
+  const fruit=id==='apple'
+  if(!gather(s,id))return
+  lastPick=performance.now()
+  commit();play(fruit?'grow':'collect')
+  const n=remainingHarvest(s,id)
+  message(names[id]+' +1　'+(n?'还剩 '+n:'明天再来'),id,2050,fruit?'摘到一个苹果！':'捡到一根木头！')
+  const [x,y]=world.project(treeSites[id].tree[0],1.94,treeSites[id].tree[1])
+  burst('star',6,x,y)
 }
 function meetElf(){
   if(page&&page!=='library')return
@@ -759,6 +1290,7 @@ function run(value,confirmed=false){
   if(locked||askBox.open||editor)return
   if(value==='parents'){hush();family.open();return}
   if(value==='customize'&&page==='settings'){customize();return}
+  if(value==='clock'){const line=clockText();message(line,'speak',2600,line);return}
   if(!world||world.playing||sleeping)return
   const [act,k]=value.split(':')
   const before=page
@@ -804,9 +1336,24 @@ function run(value,confirmed=false){
     action.querySelector('.stair-lock')?.animate([{background:'#ffe78800'},{background:'#ffe78859',boxShadow:'0 0 0 4px #ffe78a'},{background:'#ffe78800'}],{duration:810})
     return
   }
-  if(act==='fishing'&&!fishingLeft(s)){
-    message('今天钓满 5 次啦','fish',2500,'今天已经钓了五次鱼，明天再来吧！')
-    return
+  if(act==='swimAsk'&&!page){
+    const pet=companion()
+    // 宠物饱食低于 10 或正在家休息时不跟随人物，不能带它进泳池玩。
+    if(pet.fullness<10){
+      const line='宠物饱食低于10了，已经自己回家休息了'
+      message(line,'satiety',3800,line)
+      return
+    }
+    if(pet.resting){
+      const line='宠物正在家休息，等它恢复好再来一起玩吧'
+      message(line,'satiety',3400,line)
+      return
+    }
+    if(!canGoOut(pet)){
+      const line='宠物心情不好，先陪它玩一会儿再来游泳吧'
+      message(line,'sad',3200,line)
+      return
+    }
   }
   if(!confirmed){
     const prompt=confirmation(s,act,k,page)
@@ -829,6 +1376,88 @@ function run(value,confirmed=false){
   if(['pets','home','kitchen','friends'].includes(act)&&room!=='home'){guideDoor('home');return}
   if(act==='shop'&&(room!=='store'||!['shop','offer'].includes(page))){guideDoor('store',k);return}
   switch(act){
+    case 'boat':if(!page){show('boat')}break
+    case 'swimAsk':if(!page){show('swim')}break
+    case 'seaFishing':
+      if(page==='boat'){q=null;show('boatFishing')}
+      break
+    case 'ashore':{
+      if(page==='boat'){
+        const withPet=boatWithPet
+        const end=withPet?endBoatTrip(s,boatTripCaught):null
+        boatTripCaught=false;boatWithPet=false
+        commit()
+        show()
+        if(end){
+          message('靠岸啦！宠物心情 +'+end.gain,'heart',2400,'靠岸啦！宠物心情加'+end.gain+'！')
+          burst('heart',8)
+        }else message('靠岸啦！','house',2200,'靠岸啦！')
+        carePrompt(true)
+      }else if(page==='swim'){
+        clearSwimQuiz()
+        updateSwimStreak(0,false)
+        // 击球中途上岸：只结算今日最高连击；饱食已在开始击球时扣过 2 点，不再重复扣。
+        let endedRecord=null
+        if(swimActive||swimHitCount>0){
+          if(swimHitCount>0)endedRecord=recordBallResult(s,swimHitCount)
+          swimHitCount=0;swimActive=false
+          save()
+        }
+        show();redraw()
+        if(endedRecord?.first)message('恭喜当日首次破纪录，获得一颗宝石！','check',2600,'恭喜当日首次破纪录，获得一颗宝石！')
+        else message('上岸啦！','check',2000,'上岸啦！')
+        carePrompt(true)
+      }
+      break
+    }
+    case 'ballAnswer':{
+      const selected=swimQuiz?.q.options.find(n=>encodeURIComponent(String(n))===k)
+      if(page==='swim'&&selected!==undefined)answerSwimOption(selected)
+      break
+    }
+    case 'swimPromptOk':{
+      action.querySelector('[data-swim-prompt]')?.remove()
+      if(swimLeaving)break
+      // 每次开始击球游戏扣 2 点饱食，并在宠物头顶显示当前饱食与心情。
+      const start=startBallPlay(s)
+      petResting[s.active]=!!companion().resting
+      showSwimPetCare(start.allowed?2600:3000)
+      save()
+      if(!start.allowed){
+        // 饱食低于 10：宠物自动回家休息，气泡展示 3 秒后自动退出击球游戏与泳池。
+        const line='宠物饱食低于10了，已经自己回家休息了'
+        swimLeaving=true
+        message(line,'satiety',3600,line)
+        clearTimeout(swimLeaveTimer)
+        swimLeaveTimer=setTimeout(()=>{
+          if(page!=='swim'||!swimLeaving)return
+          swimLeaving=false
+          show();redraw()
+          carePrompt(true)
+        },3000)
+        break
+      }
+      commit()
+      updateSwimGems()
+      play('open')
+      world.startSwimBall()
+      break
+    }
+    case 'gemOk':{
+      const swim=action.querySelector('[data-swim-gem]')
+      if(swim){
+        swim.remove()
+        const next=swimGemQueue.shift()
+        if(next)showSwimGemReward(next)
+      }else action.querySelector('[data-boat-gem]')?.remove()
+      break
+    }
+    case 'recordOk':{
+      const box=action.querySelector('[data-swim-record]')
+      if(box){box.hidden=true;box.innerHTML=''}
+      carePrompt(true)
+      break
+    }
     case 'door':
       if(!page&&['home','store','library'].includes(k)){
         room=k;show(room);play('open')
@@ -935,9 +1564,17 @@ function run(value,confirmed=false){
       }
       break
     case 'go':travel(k);break
+    case 'goPoolGame':
+      if(page==='rewards')travel('pool','点一下小鸭子就能玩消消乐！')
+      break
+    case 'goBallGame':
+      if(page==='rewards')travel('pool','点击泳圈可以和宠物一起玩球！')
+      break
+    case 'goFishing':
+      if(page==='rewards')travel('harbor','点鱼竿或者小船准备钓鱼吧')
+      break
     case 'mist':if(!page)show('far','outside');break
     case 'skill':say(skillSpeech[Number(k)]);break
-    case 'limit':if(rewardLimits.includes(Number(k))){s.limit=Number(k);notifyChanged('每天 '+k+' 题有奖','gift')}break
     case 'waterAll':{
       const count=waterAll(s)
       if(count)watered()
@@ -948,7 +1585,7 @@ function run(value,confirmed=false){
       const n=hint(s,q)
       if(n==null)break
       commit()
-      const el=game.querySelector('[data-act="answer:'+n+'"]')
+      const el=game.querySelector('[data-act="answer:'+encodeURIComponent(String(n))+'"]')
       if(el){el.classList.add('ruled-out');el.disabled=true}
       game.querySelector('[data-act="hint"]')?.remove()
       say('这个不对，再看看另外两个吧。')
@@ -961,6 +1598,7 @@ function run(value,confirmed=false){
       else if(!canGoOut(companion()))message(companion().name+'饿了，留在家里休息','satiety',2800,'伙伴饿啦，回家喂点好吃的吧！')
       break
     case 'exit':
+      if(page==='boatFishing'){show('boat','',false);say('回到小船啦，可以继续点海上钓鱼，也可以靠岸回家。');break}
       if(page==='far')show(sub==='kingdom'&&!night?'library':'')
       else if(page==='reef')show('ocean')
       else if(page==='cropQuiz')show('garden','',false)
@@ -993,7 +1631,6 @@ function run(value,confirmed=false){
       if(page==='settings')show(page,'',false)
       if(s.sound)play('open')
       break
-    case 'level':s.level=k;q=null;notifyChanged('已选好难度','check');break
     case 'backup':backup();break
     case 'restore':loadSave();break
     case 'confirm':
@@ -1010,31 +1647,56 @@ function run(value,confirmed=false){
       break
     }
     case 'answer':{
-      if(!['math','fishing','cropQuiz'].includes(page)||!q)break
+      if(!['math','fishing','cropQuiz','boatFishing'].includes(page)||!q)break
       if(checkCropTime())break
-      const answerFn=page==='cropQuiz'?answerCrop:page==='fishing'?answerFishing:answer
-      const result=answerFn(s,q,Number(k))
+      const answerFn=page==='cropQuiz'?answerCrop:page==='fishing'?answerFishing:page==='boatFishing'?answerBoatFishing:answer
+      const selected=q.options.find(n=>encodeURIComponent(String(n))===k)
+      if(selected===undefined)break
+      const result=answerFn(s,q,selected)
       if(result===null)break
       if(result){
         q.reward=result
-        if(!result.miss)world.celebrate()
-        commit();show(page)
-        if(result.miss)play('retry')
+        if(!result.miss){
+          world.celebrate()
+          if(page==='boatFishing')boatTripCaught=true
+        }
+        commit()
+        // 摘苹果的数数题：答对或答错都结束本题并回到小岛。
+        if(pendingHarvest){
+          const id=pendingHarvest;pendingHarvest=''
+          if(!result.miss)harvestTree(id)
+          else{play('retry');message('没数对，下次再来摘吧','apple',2200,'没数对，下次再来摘吧！')}
+          show();break
+        }
+        if(result.miss){show(page);play('retry')}
         else{
-          burst(result.rewarded?'coin':'star',result.bonus?24:10);play('correct')
+          burst(result.gem?result.gem:result.rewarded?'coin':'star',result.bonus?24:10);play('correct')
+          if(page==='boatFishing'&&result.gem){
+            // 钓到宝石：刷新页面后弹出提示并朗读，避免被页面刷新清掉。
+            show(page,'',false)
+            showBoatGem(result.gem)
+            setTimeout(()=>say('恭喜你钓到一个宝石！'),0)
+          }else{
+            show(page)
+            if(page==='boatFishing')message('钓到一条小鱼！'+(result.coins?'　金币 +'+result.coins:''),'fish',2300)
+          }
         }
       }else{
+        // 菜园答题仍可重试；宝箱/钓鱼/摘苹果都只有一次作答机会。
         game.querySelector('[data-act="hint"]')?.remove()
         play('retry')
         const btn=dialog.querySelector('[data-act="answer:'+k+'"]')
-        btn.disabled=true;btn.classList.add('oops')
-        $('#quiz-feedback').textContent='再试一次'
-        say(q.a+q.b<=20||q.a<=20&&q.op==='-'?'没关系，点点水果，数一数。':'再试一次，你可以的。')
+        if(btn){btn.disabled=true;btn.classList.add('oops')}
+        const feed=$('#quiz-feedback')
+        if(feed)feed.textContent='再试一次'
+        say(q.c===undefined&&(q.op==='+'||q.op==='-')&&Number.isInteger(q.a)&&Number.isInteger(q.b)&&(q.op==='+'?q.a+q.b:q.a)<=20?'没关系，点点水果，数一数。':'再试一次，你可以的。')
       }
       break
     }
     case 'next':
-      if(page==='math'||page==='fishing'&&fishingLeft(s)){q=question(s);show(page)}
+      if(page==='math'||page==='fishing'||page==='boatFishing'){
+        q=question(s,page==='fishing'||page==='boatFishing'?'greater':undefined);show(page)
+      }
       break
     case 'buy':{
       const can=cans.includes(k)
@@ -1068,7 +1730,13 @@ function run(value,confirmed=false){
       if(room!=='home'||!(page==='pets'&&sub==='food'||page==='meal'&&sub===k))break
       const startFull=companion().fullness,startMood=moodValue(companion())
       const res=feed(s,k)
-      if(!res)break
+      if(!res){
+        if(companion().fullness>=100){
+          play('retry')
+          message('饱食已满，不能再喂食啦','satiety',2400,'宠物已经吃饱啦，不能再喂了！')
+        }
+        break
+      }
       if(page==='meal')show('pets','food',false)
       world.celebrate()
       const full=companion().fullness-startFull,mood=moodValue(companion())-startMood
@@ -1157,14 +1825,25 @@ function updatePot(now){
 function tick(){
   if(locked)return
   const now=Date.now()
+  updateClock()
   updateLight()
+  if(!opening&&loaded){
+    const pet=companion(),before=pet.hungryAt
+    const loss=settleMood(pet,now)
+    if(loss||pet.hungryAt!==before)save()
+  }
   checkMoods()
+  if(!opening&&loaded&&!swimQuiz&&!(page==='swim'&&(performance.now()<swimToastUntil||action.querySelector('[data-swim-record]:not([hidden])'))))carePrompt()
+  if(!opening&&loaded){
+    syncPetRestNotices()
+    checkCareBubbles()
+  }
   if(!opening&&loaded&&(s.daily.date!==today()||!s.daily.login)){
     if(page==='trail'&&s.blessing.date!==today())show()
     claimLogin()
-    if(page==='fishing')q=question(s)
+    if(page==='fishing'||page==='boatFishing')q=question(s,'greater')
     mini?.refreshHint()
-    if(!playingWith&&['math','fishing','cropQuiz','settings','garden','shop','friends','store','rewards','mushrooms','mushroomResult'].includes(page))show(page,sub,false)
+    if(!playingWith&&['math','fishing','boatFishing','cropQuiz','settings','garden','shop','friends','store','rewards','mushrooms','mushroomResult'].includes(page))show(page,sub,false)
   }
   if(!opening&&loaded)updatePot(now)
   checkCropTime()
@@ -1178,13 +1857,16 @@ function tick(){
   world.updateGarden(s.plots)
 }
 
+function syncAudioHint(){
+  if(opening)welcome.classList.toggle('needsTap',opening&&s.sound&&!playingAudio())
+}
 function wakeAudio(ev){
   if(locked)return
   if(opening&&ev?.target?.closest?.('[data-act="introSound"]'))return
   unlockAudio()
   if(opening){
     welcome.classList.remove('needsTap')
-    setTimeout(()=>welcome.classList.toggle('needsTap',opening&&s.sound&&!playingAudio()),260)
+    setTimeout(syncAudioHint,260)
   }
 }
 function start(){
@@ -1192,15 +1874,20 @@ function start(){
   welcome.innerHTML=titleScreen(s.profile)
   welcome.classList.toggle('quiet',!s.sound)
   const onReady=()=>welcome.classList.add('ready')
-  world=makeWorld({canvas:$('#scene'),onTap,onMove,onReady})
+  world=makeWorld({canvas:$('#scene'),onTap,onMove:(...args)=>{onMove(...args);syncClockCover()},onReady})
   world.setNight(night,true)
   rememberLevel();redraw()
   configureAudio({sound:s.sound,music:true})
   playLimit.pause()
   if(location.hash==='#parent')family.open()
-  wakeAudio()
+  // 移动浏览器要求在真实用户手势里创建 / 恢复 AudioContext：启动时不提前创建，
+  // 等第一次 pointerdown / touchstart / touchend / click / keydown 再解锁。
+  setTimeout(syncAudioHint,260)
   document.addEventListener('pointerdown',wakeAudio,{passive:true})
+  document.addEventListener('touchstart',wakeAudio,{passive:true})
   document.addEventListener('touchend',wakeAudio,{passive:true})
+  document.addEventListener('click',wakeAudio,{passive:true})
+  document.addEventListener('keydown',wakeAudio,{passive:true})
   game.addEventListener('click',ev=>{
     if(ev.target.id!=='scene')nightSignal()
     if(playingWith||world.playing||sleeping||askBox.open)return
@@ -1228,8 +1915,13 @@ function start(){
     else if(ev.target===dialog)run('exit')
   })
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){heartCue?.pause(performance.now());gestures.cancel();nightSignal()}
-    else{heartCue?.resume(performance.now());tick()}
+    if(document.hidden){
+      heartCue?.pause(performance.now());gestures.cancel();nightSignal()
+      if(swimQuiz&&!swimQuiz.locked&&!swimQuiz.pausedAt)swimQuiz.pausedAt=Date.now()
+    }else{
+      if(swimQuiz?.pausedAt){swimQuiz.deadline+=Date.now()-swimQuiz.pausedAt;swimQuiz.pausedAt=0}
+      heartCue?.resume(performance.now());tick()
+    }
   })
   document.addEventListener('keydown',e=>{
     if(locked||document.querySelector('dialog[open]'))return

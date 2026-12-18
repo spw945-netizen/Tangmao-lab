@@ -113,12 +113,14 @@ test('only local Chinese voices read complete prompts and old callbacks cannot i
     {lang:'zh-CN',localService:false},{lang:'zh-CN'},
     {lang:'en-US',localService:true},{lang:'zh-TW',localService:true},preferred
   ]
-  const {configureAudio,say}=await import('../src/sound.js?local')
+  const {configureAudio,say,speechText}=await import('../src/sound.js?local')
   configureAudio({music:true})
+  // 「几」被替换为同音三声字「挤」，避免部分语音引擎读成一声。
+  assert.equal(speechText('几个苹果？等于几？'),'挤个苹果？等于挤？')
   const prompt='一百减去七十六，等于几？'
   await say(prompt)
   const [first]=synth.calls
-  assert.equal(first.text,prompt)
+  assert.equal(first.text,'一百减去七十六，等于挤？')
   assert.equal(first.voice,preferred)
   assert.equal(first.lang,'zh-CN')
   await say(['算对啦！','再来一次吧！'])
@@ -133,52 +135,60 @@ test('only local Chinese voices read complete prompts and old callbacks cannot i
   assert.equal(synth.cancelled,1)
 })
 
-test('missing local voices leave effects available without a network request or default voice',async t=>{
+test('missing local voices fall back to an available Chinese voice or system default, still without network',async t=>{
   const env=audioHarness(t)
   const {synth}=env
-  synth.voices=[{lang:'zh-CN',localService:false},{lang:'zh-CN'},{lang:'fr',localService:true}]
+  synth.voices=[{lang:'fr',localService:true},{lang:'zh-CN',localService:false},{lang:'zh-CN'}]
   const fetch=t.mock.method(globalThis,'fetch',async ()=>{})
   const {unlockAudio,play,say}=await import('../src/sound.js?no-reader')
   unlockAudio()
   const [ctx]=env.instances
   await say('要开始答题吗？')
-  env.finish()
-  synth.voices.push({lang:'zh',localService:true})
-  synth.dispatchEvent(new Event('voiceschanged'))
-  delete globalThis.speechSynthesis
-  await say('要去钓数字小鱼吗？')
+  // 手机浏览器里中文语音可能没有 localService 标记：仍选择中文语音立即朗读。
+  assert.equal(synth.calls.length,1)
+  assert.equal(synth.calls[0].text,'要开始答题吗？')
+  assert.equal(synth.calls[0].voice.lang,'zh-CN')
+  assert.equal(synth.calls[0].lang,'zh-CN')
+  // 语音列表为空（尚未加载）时也直接用系统默认语音并指定中文。
+  synth.calls.length=0
+  synth.voices=[]
+  await say('准备好了吗？')
+  assert.equal(synth.calls.length,1)
+  assert.equal(synth.calls[0].lang,'zh-CN')
+  assert.equal(synth.calls[0].voice,undefined)
   play('tap')
   const count=ctx.osc.length
   assert.ok(count>0)
   await say('海之歌')
   assert.ok(ctx.osc.length>count)
-  assert.equal(synth.calls.length,0)
+  assert.equal(synth.calls.length,1)
   assert.equal(fetch.mock.callCount(),0)
 })
 
-test('late voice discovery respects hush, mute, hidden tabs and the latest prompt',async t=>{
+test('hush, mute and hidden tabs stop speech; the latest prompt wins',async t=>{
   const env=audioHarness(t)
   const {synth}=env
-  const {configureAudio,say,hush}=await import('../src/sound.js?late')
-  for(const cancel of [hush,()=>env.hide(true),()=>configureAudio({sound:false})]){
-    synth.voices=[]
-    await say('开始吧！')
-    cancel()
-    env.hide(false)
-    configureAudio({sound:true})
-    synth.voices=[{lang:'zh-TW',localService:true}]
-    synth.dispatchEvent(new Event('voiceschanged'))
-    assert.equal(synth.calls.length,0)
-  }
   synth.voices=[]
+  const {configureAudio,say,hush}=await import('../src/sound.js?late')
+  await say('开始吧！')
+  assert.equal(synth.calls.length,1)
+  hush()
+  assert.equal(synth.cancelled,1)
+  await say('再说一次！')
+  configureAudio({sound:false})
+  await say('静音时不朗读')
+  assert.equal(synth.calls.length,2)
+  configureAudio({sound:true})
+  env.hide(true)
+  await say('隐藏时不朗读')
+  env.hide(false)
+  assert.equal(synth.calls.length,2)
   await say('开始吧！')
   await say('准备好了吗？')
-  synth.voices=[{lang:'cmn-Hans-CN',localService:true}]
-  synth.dispatchEvent(new Event('voiceschanged'))
-  synth.dispatchEvent(new Event('voiceschanged'))
-  assert.deepEqual(synth.calls.map(u=>u.text),['准备好了吗？'])
+  assert.deepEqual(synth.calls.map(u=>u.text),['开始吧！','再说一次！','开始吧！','准备好了吗？'])
+  assert.equal(synth.cancelled,3)
   env.hide(true)
-  assert.equal(synth.cancelled,1)
+  assert.equal(synth.cancelled,4)
 })
 
 test('speech errors and stalled engines restore normal music volume',async t=>{

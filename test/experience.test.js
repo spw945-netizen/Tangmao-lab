@@ -88,9 +88,9 @@ test('changing a nickname does not require a remote voice service',()=>{
 for(const limit of [5,10,15])test('final reward and practice state are distinct for limit '+limit,()=>{
   const s=newGame()
   s.limit=limit
-  let pond
+  let pond,pondStart
   for(let i=1;i<=limit+1;i++){
-    if(i===limit)pond=structuredClone(s)
+    if(i===limit){pond=structuredClone(s);pondStart=s.coins}
     const q=question(s)
     q.reward=answer(s,q,q.answer)
     const panels=[makePanel(s,'math','',q)]
@@ -101,21 +101,24 @@ for(const limit of [5,10,15])test('final reward and practice state are distinct 
       const view=fishing(fish,pond)
       assert.ok(view.html.includes('</svg>+1</span>'))
       assert.ok(!view.html.includes('练习成功'))
+      assert.ok(view.read.includes('钓到一条小鱼'))
+      assert.ok(view.html.includes('+5'))
+      assert.ok(!view.html.includes('练习中'))
       panels.push(view)
     }
     for(const {read,html} of panels){
       checkSpeech(read)
-      if(i===limit){
-        assert.ok(html.includes('今日奖励已领完'))
-        assert.ok(!html.includes('练习中'))
-      }else if(i>limit){
-        assert.ok(html.includes('练习中'))
-      }
+    }
+    if(i===limit){
+      assert.ok(panels[0].html.includes('今日奖励已领完'))
+      assert.ok(!panels[0].html.includes('练习中'))
+    }else if(i>limit){
+      assert.ok(panels[0].html.includes('练习中'))
     }
   }
   assert.equal(pond.bag.fish,2)
-  assert.equal(pond.coins,50)
-  assert.equal(s.coins,50)
+  assert.equal(pond.coins,pondStart+10)
+  assert.equal(s.coins,limit*5)
   for(const [page,sub] of [['shop','food'],['friends',''],['garden','']]){
     const {html}=makePanel(s,page,sub)
     assert.ok(!html.includes('赚金币')&&!html.includes('答题催熟'))
@@ -180,11 +183,11 @@ test('care tabs show mood and fullness while play starts directly on the pet',()
   assert.ok(!care.includes('pets:play')&&!care.includes('data-act="play:'))
   assert.ok(!hud(s).includes('hunger-tag'))
   s.friends.dog.moodUntil=0
-  assert.ok(hud(s).includes('想陪玩'))
+  assert.ok(hud(s).includes('和宠物玩玩具或者小游戏吧'))
   assert.ok(makePanel(s,'friends').html.includes('想陪玩'))
   assert.ok(makePanel(s,'skills').html.includes('i-sad'))
   s.friends.dog.fullness=9
-  assert.ok(hud(s).includes('饿了')&&hud(s).includes('想陪玩'))
+  assert.ok(hud(s).includes('该给宠物做饭了')&&hud(s).includes('和宠物玩玩具或者小游戏吧'))
   assert.ok(makePanel(s,'friends').html.includes('太饿了'))
   const toy=makePanel(s,'offer','frisbee').html
   assert.ok(toy.includes('心情 +40')&&toy.includes('小岛主经验 +10'))
@@ -221,7 +224,7 @@ test('the vendor offers labelled, species-specific cans and shared toys and clot
 })
 
 test('daily overview and spoken rewards agree with amounts for each practice length',()=>{
-  for(const limit of [5,10,15]){
+  for(const limit of [5,10,15,20,30]){
     const s=newGame()
     s.limit=limit
     login(s)
@@ -231,8 +234,11 @@ test('daily overview and spoken rewards agree with amounts for each practice len
       checkSpeech(makePanel(s,'math','',q).read)
     }
     const info=makePanel(s,'rewards')
-    assert.equal(dailyStatus(s).total,100)
-    assert.ok(info.html.includes('100 / 150'))
+    const total=50+limit*5
+    const max=215+limit*5
+    assert.equal(dailyStatus(s).total,total)
+    assert.ok(info.html.includes(total+' / '+max))
+    assert.ok(info.html.includes(limit*5+' / '+(limit*5)))
     checkSpeech(info.read)
   }
 })

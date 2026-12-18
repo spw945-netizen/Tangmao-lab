@@ -478,5 +478,20 @@ export function buildPool(scene){
   updatePool(0)
   const poolTargets=[surface,edgeModel,...palms]
   updatePool.hit=ray=>ray.intersectObjects(poolTargets,false)[0]?.object===surface
+  // 游泳模式专属：直接控制水上的鸭子 / 泳圈 / 球 / 火烈鸟，并检测拾取。
+  const toys={duck:toy,ring,ball:beach,bird}
+  updatePool.toys=toys
+  updatePool.area=area
+  updatePool.bounds={halfX,halfZ,cornerRadius,ox:10,oz:-20.9}
+  updatePool.hitToy=ray=>{
+    // 游泳模式会隐藏鸭子/普通泳圈/火烈鸟，隐藏的玩具不应抢走射线命中。
+    const hit=ray.intersectObjects([toy,ring,beach,bird].filter(o=>o.visible),true)[0]
+    if(!hit)return null
+    for(const [name,obj] of Object.entries(toys)){
+      let o=hit.object
+      while(o){if(o===obj)return name;o=o.parent}
+    }
+    return null
+  }
   return updatePool
 }

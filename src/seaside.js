@@ -56,8 +56,9 @@ export function seaside(mode,{host,s,world,save,commit,burst}){
     view='win';cancel()
     lastReward=reward
     const dig=mode==='dig'
-    const all=!dig&&board.level===lastLevel
-    const title=dig?'三个沙坑挖完啦！':all?lastLevel+' 关全过啦！':'第 '+board.level+' 关通过啦！'
+    const top=lastLevel
+    const all=!dig&&board.level===top
+    const title=dig?'三个沙坑挖完啦！':all?top+' 关全过啦！':'第 '+board.level+' 关通过啦！'
     const catches=dig?'<div class="round-finds">'+model.finds.map(id=>
       '<span class="'+(id?'got':'missed')+'">'+i(id||'bubbles')+(id?names[id]:'没挖到')+'</span>').join('')+'</div>':''
     const earned=reward?.coins?i('coin')+'+'+reward.coins:'小游戏金币已领完'
@@ -75,25 +76,29 @@ export function seaside(mode,{host,s,world,save,commit,burst}){
   }
   function choose(){
     view='stages';cancel()
-    const levels=linkLevels.map(({level})=>{
-      const done=level<=s.pool.cleared,available=level<=s.pool.cleared+1
+    const source=linkLevels
+    const cleared=s.pool.cleared
+    const levels=source.map((_,j)=>{
+      const level=j+1,done=level<=cleared,available=level<=cleared+1
       const badge=done?i('star'):available?i(s.active):i('lock')
       return button('startLevel:'+level,'<b>'+level+'</b>'+badge,'sea-stage '+(done?'finished':available?'current':'locked'),
         '第 '+level+' 关'+(done?'，已通过':available?'':'，未解锁'),!available)
     }).join('')
     host.innerHTML='<div class="sea-curtain"><section class="sea-card stage-card" role="dialog" aria-label="泳池选关">'+
-      '<div class="sea-heading">'+i('duck')+'<b>泳池消消乐</b>'+i('star')+s.pool.cleared+' / '+lastLevel+ib('resume','close','返回本关','close')+
+      '<div class="sea-heading">'+i('duck')+'<b>泳池消消乐</b>'+i('star')+cleared+' / '+source.length+ib('resume','close','返回本关','close')+
       '</div><div class="sea-stages">'+levels+'</div></section></div>'
     say(speech.choosePool)
   }
   const hintLabel=()=>i(canGoOut(s.friends[s.active])?s.active:'star')+'宠物提示'+(dailyStatus(s).freeHint?
     '<span class="hint-cost">免费 1 次</span>':'<span class="hint-cost">'+i('coin')+poolHintPrice+'</span>')
   function start(level,announce=true,resume=false){
-    if(!Number.isInteger(level)||level<1||level>lastLevel||level>s.pool.cleared+1)return
+    const top=lastLevel
+    const cleared=s.pool.cleared
+    if(!Number.isInteger(level)||level<1||level>top||level>cleared+1)return
     cancel();view='pool';selected=-1;locked=false
     document.querySelector('#toast.upgrade')?.classList.remove('show')
     if(!resume||!board||board.level!==level||isCleared(board)){
-      board=s.pool.board?.level===level?s.pool.board:createBoard(level)
+      board=s.pool.board?.level===level?s.pool.board:createBoard(level,Math.random)
     }
     if(isStuck(board))board=shuffleBoard(board)
     const extra=canSkill(s,'penguin')&&!board.penguinUsed?button('penguinHint',i('penguin')+'找一对 '+i('satiety')+'−20','sea-tool penguin-bonus'):''
@@ -196,6 +201,7 @@ export function seaside(mode,{host,s,world,save,commit,burst}){
     play('pair');world.celebrate()
     if(isCleared(board)){
       locked=true
+      // 统一走 clearPool：30 关进度与奖励只由 pool.cleared 管理。
       const reward=clearPool(s,board)
       cheer(reward)
       later(620,()=>result(reward))

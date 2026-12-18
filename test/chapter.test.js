@@ -90,7 +90,7 @@ test('sleeping changes only the light cycle, even after saving, reloading and cr
   assert.equal(pray(saved),null)
   assert.equal(saved.fishingDay.count,1)
   assert.equal(saved.cropDay.count,1)
-  assert.equal(saved.daily.count,1)
+  assert.equal(saved.daily.count,0)
   assert.equal(saved.cooking.end-now,20000)
   assert.equal(growthTime(saved.plots[2].end),'1:00:00')
   assert.ok(makePanel(saved,'settings').html.includes('01:07 天黑'))
@@ -195,8 +195,9 @@ test('home offers feeding and dress-up while toys are reached through the reside
     assert.ok(!has(menu,'pets:play')&&!menu.includes('data-act="play:'))
   }
   const help=text(makePanel(s,'guide').html)
-  assert.match(help,/摸摸.*两下.*玩具/)
-  assert.match(help,/心情.*喂食.*陪玩/)
+  assert.match(help,/摸摸.*每天前 5 次心情/)
+  assert.match(help,/饱食低于 40.*给宠物做饭/)
+  assert.match(help,/心情低于 40.*玩玩具或小游戏/)
 })
 
 test('the home, feeding and skill panels use the same thresholds as each pet action',()=>{
@@ -206,7 +207,7 @@ test('the home, feeding and skill panels use the same thresholds as each pet act
   const p=s.friends.cat,q=question(s)
   for(const value of [9,10,19,20,39,40]){
     p.fullness=value
-    assert.equal(hud(s).includes('饿了'),value<40)
+    assert.equal(hud(s).includes('该给宠物做饭了'),value<40)
     assert.equal(makePanel(s,'friends').html.includes('太饿了'),value<10)
     assert.equal(has(makePanel(s,'math','',q).html,'hint'),value>=20)
     assert.equal(has(fishing(q,s).html,'hint'),value>=20)
@@ -222,7 +223,7 @@ test('the home, feeding and skill panels use the same thresholds as each pet act
   feed(s,'catCan')
   assert.ok(makePanel(s,'pets','food').html.includes('饱食度100，心情5'))
   assert.ok(has(makePanel(s,'math','',q).html,'hint'))
-  assert.ok(!hud(s).includes('hunger-tag'))
+  assert.ok(hud(s).includes('和宠物玩玩具或者小游戏吧'))
 })
 
 test('each shop confirmation previews exactly the effects of its can or toy',()=>{

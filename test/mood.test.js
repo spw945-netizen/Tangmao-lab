@@ -70,7 +70,7 @@ test('no species can spend fullness or leave home at zero mood, and food cheers 
   }
 })
 
-test('each suitable meal restores five points even on a full stomach, up to 100',()=>{
+test('each suitable meal restores five mood points up to 100 but is refused on a full stomach',()=>{
   assert.equal(foodMood,5)
   const now=Date.now()
   for(const item of food){
@@ -78,16 +78,19 @@ test('each suitable meal restores five points even on a full stomach, up to 100'
     s.coins=500
     if(cans.includes(item))adopt(s,item.slice(0,-3))
     const p=s.friends[s.active]
-    p.fullness=100
     p.moodUntil=now+94*point+17
     s.bag[item]=2
+    p.fullness=50
     assert.ok(feed(s,item,now))
     assert.equal(p.moodUntil,now+99*point+17)
     assert.equal(moodValue(p,now),100)
+    p.fullness=99
     assert.ok(feed(s,item,now))
     assert.equal(p.moodUntil,now+week)
+    p.fullness=100
     assert.equal(feed(s,item,now+point),null)
     assert.equal(p.moodUntil,now+week)
+    assert.equal(s.bag[item],0)
   }
 })
 

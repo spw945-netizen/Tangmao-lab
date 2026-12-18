@@ -16,9 +16,9 @@ export const places={
   garden:{name:'菜园',icon:'garden',land:[13.3,-3.07],point:[14,1,-7.8],line:'到菜园啦，点一块田地来种菜吧！'},
   woods:{name:'森林',icon:'leaf',land:[-13.52,-14.86],point:[-12,1.2,-18],line:'到森林啦！点圆圆的绿门，去绿树叶家吧！'},
   cove:{name:'美人鱼',icon:'mermaid',land:mermaidLand,point:[mermaidSite[0],1,mermaidSite[1]],line:'听！美人鱼在礁石上唱歌呢！'},
-  harbor:{name:'码头',icon:'fish',land:[-11.45,5.46],point:[-10,0,6.3],line:'点鱼竿，来钓数字小鱼吧！'},
+  harbor:{name:'码头',icon:'fish',land:[-11.45,5.46],point:[-10,0,6.3],line:'点鱼竿或者小船准备钓鱼吧'},
   shipyard:{name:'船坞',icon:'ship',land:[-18.85,4.65],point:[-18.8,1.3,5.3],line:'到船坞啦！去看看海盗爷爷的大船吧！'},
-  pool:{name:'泳池',icon:'duck',land:[9.45,-15.53],point:[10,.4,-20.9],line:'泳池到啦！点一下池水，就能玩消消乐。'},
+  pool:{name:'泳池',icon:'duck',land:[9.45,-15.53],point:[10,.4,-20.9],line:'泳池到了，看看泳池里有什么好玩的吧！'},
   beach:{name:'沙滩',icon:'shell',land:[10.36,4.76],point:[13,0,8.2],line:'沙滩到啦！来挖蛤蜊吧！'},
   mist:{name:'雾桥',icon:'lock',land:[-29.5,-14.9],point:[-25.5,.4,westBridge.z],line:'桥的那头都是雾，等雾散了再来吧。'}
 }

@@ -1,0 +1,116 @@
+/* 小帆船出海与泳池游泳模式的操作界面 */
+#game.sea-mode #action{z-index:4}
+/* 出海/游泳是独立场景：收起常驻状态栏、设置按钮与底部导航，
+   画面只留泳池/海面主元素、顶部提示条与底部操作按钮。 */
+#game.sea-mode .status,#game.sea-mode .controls,#game.sea-mode nav{display:none}
+.sea-topline{position:absolute;z-index:2;top:calc(var(--top) + .1 * var(--hud));left:50%;translate:-50% 0;display:flex;align-items:center;gap:8px;
+  border:3px solid #fffdf2;border-radius:100px;background:linear-gradient(#fffdf0,#ffedb8);box-shadow:var(--puff);
+  padding:6px 18px;color:var(--brown);font-size:clamp(17px,2.4vmin,23px);white-space:nowrap}
+.sea-topline .icon{width:1.7em;height:1.7em}
+.sea-topline[hidden]{display:none}
+.sea-actions{position:absolute;z-index:2;bottom:max(3dvh,env(safe-area-inset-bottom),16px);left:50%;translate:-50% 0;
+  display:flex;gap:clamp(12px,3vmin,28px)}
+.sea-actions .big{font-size:clamp(17px,2.6vmin,24px);padding:.3em 1.1em .42em .8em;border:3px solid #fff;
+  border-radius:100px;box-shadow:0 5px #168c77,0 9px 18px #49311944;background:linear-gradient(#fffef3,#ffe7ae)}
+.sea-actions .big.gold{background:linear-gradient(#ffe27a,#ffc23d);box-shadow:0 5px #e38d22,0 9px 18px #49311944}
+.sea-actions .big .icon{width:1.9em;height:1.9em}
+.sea-actions .sea-say{width:2.7em;height:2.7em;padding:0;border:3px solid #fff;border-radius:50%;
+  display:grid;place-items:center;background:linear-gradient(#fffef3,#ffe7ae);
+  box-shadow:0 5px #168c77,0 9px 18px #49311944}
+.sea-actions .sea-say .icon{width:1.65em;height:1.65em}
+.swim-score{position:absolute;z-index:2;top:calc(var(--top) + calc(var(--hud) * 1.5));left:50%;translate:-50% 0;
+  border:3px solid #fffdf2;border-radius:100px;background:linear-gradient(#fffdf0,#dff6ff);box-shadow:var(--puff);
+  padding:5px 16px;color:#16607a;font-size:clamp(15px,2.1vmin,20px);white-space:nowrap}
+.swim-score .icon{width:1.5em;height:1.5em;color:#e4682a}
+@media(max-height:560px){.sea-topline{top:var(--top)}.swim-score{top:calc(var(--top) + var(--hud) * 1.25)}}
+
+/* 泳池右上角今日最高连击纪录与今日已获宝石 */
+.swim-best{position:absolute;z-index:2;top:calc(var(--top) + .1 * var(--hud));right:4vw;
+  display:flex;align-items:center;gap:6px;border:3px solid #fffdf2;border-radius:100px;
+  background:linear-gradient(#fffdf0,#ffe7ae);box-shadow:var(--puff);
+  padding:5px 14px;color:#8b4a17;font-size:clamp(15px,2.1vmin,20px);white-space:nowrap}
+.swim-best .icon{width:1.5em;height:1.5em;color:#ffb400}
+.swim-gems{position:absolute;z-index:2;top:calc(var(--top) + .1 * var(--hud) + 2.9em);right:4vw;
+  display:flex;align-items:center;gap:6px;border:3px solid #fffdf2;border-radius:100px;
+  background:linear-gradient(#fffdf0,#f3d9ff);box-shadow:var(--puff);
+  padding:4px 14px;color:#7a2e94;font-size:clamp(14px,2vmin,19px);white-space:nowrap}
+.swim-gems .icon{width:1.5em;height:1.5em;color:#e0529c}
+
+/* 击球开始后持续显示当前连续击飞次数，直到游戏结束 */
+.swim-streak{position:absolute;z-index:4;top:calc(var(--top) + .1 * var(--hud) + 2.9em);left:50%;translate:-50% 0;
+  display:flex;align-items:center;gap:6px;border:3px solid #fffdf2;border-radius:100px;
+  background:linear-gradient(#fffdf0,#ffe7ae);box-shadow:var(--puff);padding:4px 16px;
+  color:#8b4a17;font-size:clamp(15px,2.1vmin,20px);font-weight:800;white-space:nowrap}
+.swim-streak[hidden]{display:none}
+.swim-streak .icon{width:1.5em;height:1.5em;color:#e4682a}
+
+/* 快问快答答题卡：题目、选项与答题倒计时 */
+.swim-quiz{position:absolute;z-index:5;top:calc(var(--top) + .1 * var(--hud) + 6em);left:50%;translate:-50% 0;
+  width:min(92vw,560px);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+.swim-quiz[hidden]{display:none}
+.swim-quiz .quiz-prompt{border:3px solid #fff;border-radius:26px;background:linear-gradient(#fffef4,#ffeec2);
+  box-shadow:var(--puff);padding:10px 22px;color:#5c3416;font-size:clamp(20px,3.4vmin,30px);
+  font-weight:900;text-align:center;line-height:1.25}
+.quiz-options{display:flex;flex-wrap:wrap;gap:clamp(10px,2.4vmin,22px);justify-content:center;pointer-events:auto}
+.quiz-opt{min-width:clamp(72px,13vmin,104px);padding:8px 14px 11px;border:3px solid #fff;border-radius:24px;
+  background:linear-gradient(#fffef5,#ffe2a0);box-shadow:0 5px #d98f3e,0 9px 16px #49311944;
+  color:#6a3a12;font:1000 clamp(24px,4.4vmin,38px)/1.1 'Trebuchet MS',var(--round);cursor:pointer}
+.quiz-opt.text{font-size:clamp(17px,3.2vmin,26px);line-height:1.2;max-width:clamp(110px,26vw,190px);white-space:normal;word-break:break-word;padding:7px 12px 9px}
+.quiz-opt.text.wide{font-size:clamp(15px,2.8vmin,23px)}
+.quiz-opt.wide:not(.text){font-size:clamp(20px,3.8vmin,32px);padding-inline:10px}
+.quiz-opt.long:not(.text){font-size:clamp(18px,3.4vmin,28px);padding-inline:8px}
+.quiz-opt:active{transform:translateY(3px);box-shadow:0 2px #d98f3e}
+.quiz-timer{display:flex;align-items:center;gap:6px;border:3px solid #fffdf2;border-radius:100px;
+  background:linear-gradient(#eefcff,#c9f2ff);box-shadow:var(--puff);padding:3px 14px;
+  color:#16607a;font-size:clamp(15px,2.2vmin,20px);font-weight:800}
+.quiz-timer b{font-size:1.25em}
+.quiz-bar{display:inline-block;width:clamp(70px,16vmin,140px);height:10px;border-radius:100px;background:#ffffff9c;overflow:hidden}
+.quiz-bar em{display:block;height:100%;width:100%;border-radius:100px;background:linear-gradient(90deg,#46c8a3,#ffd24d);transition:width .1s linear}
+.quiz-timer.low{background:linear-gradient(#fff0e8,#ffc7b0);color:#a83a16;animation:quiz-pulse .5s ease-in-out infinite alternate}
+.quiz-timer.low .quiz-bar em{background:linear-gradient(90deg,#ff8b5a,#ff4d4d)}
+@keyframes quiz-pulse{to{transform:scale(1.06)}}
+
+/* 打破纪录弹窗 */
+.swim-record{position:absolute;inset:0;z-index:8;display:grid;place-items:center;background:#0b3d4a66;pointer-events:auto}
+.swim-record[hidden]{display:none}
+.record-card{width:min(88vw,430px);border:4px solid #fffdf2;border-radius:32px;
+  background:linear-gradient(#fffef4,#ffe7ae);box-shadow:0 12px 30px #2c1b0e66;
+  padding:22px 24px;text-align:center;color:#6a3a12}
+.record-title{display:flex;align-items:center;justify-content:center;gap:8px;font-size:clamp(22px,3.6vmin,30px);font-weight:900;color:#c4521a}
+.record-title .icon{width:1.6em;height:1.6em}
+.record-score{margin:8px 0;font-size:clamp(20px,3vmin,26px);font-weight:800}
+.record-score b{font-size:1.5em;color:#e0521c}
+.record-tip{display:flex;align-items:center;justify-content:center;gap:6px;font-size:clamp(15px,2.2vmin,19px)}
+.record-tip .icon{width:1.5em;height:1.5em}
+.record-mood{margin-top:6px;color:#2d8b6b;font-weight:800}
+.record-care{margin-top:8px;font-size:clamp(14px,2vmin,18px);font-weight:800;color:#a43f1c;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 10px}
+.record-card .row{margin-top:14px}
+
+/* 点击宠物时头顶显示的饱食与心情 */
+.pet-care-bubble{position:fixed;z-index:60;width:max-content;display:grid;grid-template-columns:max-content;grid-auto-flow:row;gap:3px 12px;align-items:center;justify-items:start;
+  transform:translate(-50%,-135%);border:2px solid #fffdf2;border-radius:14px;
+  background:linear-gradient(#fffef4,#ffe7ae);box-shadow:0 5px 12px #8a5a2540;padding:6px 13px;
+  color:#6a3a12;font-size:clamp(13px,1.75vmin,16px);font-weight:800;line-height:1.25;white-space:nowrap;pointer-events:none}
+.pet-care-bubble[hidden]{display:none}
+.pet-care-bubble span{display:flex;align-items:center;gap:4px}
+#sparkles .pet-care-bubble .icon{width:1.3em;height:1.3em}
+
+/* 海上钓鱼宝石与答错提示 */
+.gem-get{display:inline-flex;align-items:center;gap:4px;font-weight:800;color:#8e3fb5}
+.gem-get .icon{width:1.5em;height:1.5em}
+.practice.miss{color:#a43f1c;gap:6px}
+@media(max-height:640px){
+  .swim-best{top:var(--top);font-size:13px;padding:3px 10px}
+  .swim-gems{top:calc(var(--top) + 2.2em);font-size:12px;padding:2px 10px}
+  .swim-streak{top:calc(var(--top) + 2.2em);font-size:13px;padding:2px 10px}
+  .swim-quiz{top:calc(var(--top) + 4.5em);gap:5px}
+  .quiz-opt{padding:4px 10px 7px}
+}
+/* 弹窗卡片内的操作按钮跟随内容排版，不能绝对定位盖住文字 */
+.sea-card .sea-actions{position:static;left:auto;bottom:auto;translate:none;flex-wrap:wrap;justify-content:center}
+.gem-chest{z-index:7;background:#003f5066;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.gem-chest .sea-crown>.icon{width:clamp(92px,17vmin,148px);height:clamp(92px,17vmin,148px);animation:gem-bob 1.5s ease-in-out infinite alternate}
+.gem-prompt-text{display:block;max-width:30em;margin:0 auto;line-height:1.55;font-size:clamp(16px,2.5vmin,22px);white-space:normal;text-align:center}
+.gem-prompt-text .gem-prompt-line{display:block;white-space:nowrap}
+.gem-prompt-text .gem-prompt-line+.gem-prompt-line{margin-top:.12em}
+@keyframes gem-bob{to{transform:translateY(-7px) rotate(4deg)}}

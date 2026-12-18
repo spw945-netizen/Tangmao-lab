@@ -1,5 +1,7 @@
 import {normalizeProfile} from './profile.js'
 import {nextQuestion} from './math.js'
+import {greaterQuestion,countQuestion} from './kindergarten.js'
+import {nextQuestion as gradeQuestion,operators,valueOf} from './gradeMath.js'
 import {mushroomLevels} from './mushroom.js'
 import {validBoard,validLegacyBoard,linkLevels,isCleared,findPair} from './link.js'
 
@@ -49,24 +51,124 @@ export const foodMood=5
 // Save a deadline per pet. A partial point survives closing the game and
 // refills extend the exact remaining time, never the rounded display value.
 const fullMoodTime=7*24*60*60*1000, moodStep=fullMoodTime/100
-export function moodValue(p,now=Date.now()){
+// 饱食低于 40 且伙伴仍跟随（饱食 >=10、未回家休息、心情 >0）时，心情每分钟 -2，
+// 最低扣到 40；回家休息期间与未跟随时不按分钟掉心情。
+const hungryMoodLoss=2, hungryTick=60*1000, moodFloor=40
+function decayActive(p,now){return !p.resting&&p.fullness>=10&&p.fullness<40&&p.moodUntil>now}
+function moodBase(p,now){
   return Math.ceil(Math.max(0,Math.min(100,(p.moodUntil-now)/moodStep)))
 }
-function restoreMood(p,n,now){
+function pendingHungryMinutes(p,now){
+  if(!decayActive(p,now)||!p.hungryAt)return 0
+  return Math.max(0,Math.floor((now-p.hungryAt)/hungryTick))
+}
+// 扣心情但不低于 40（仅用于饥饿相关的惩罚）。
+function cutMood(p,points,now){
+  if(!p||points<=0)return 0
+  const allowed=Math.min(points,Math.max(0,moodBase(p,now)-moodFloor))
+  if(allowed>0)p.moodUntil=Math.max(now,p.moodUntil-allowed*moodStep)
+  return allowed
+}
+export function moodValue(p,now=Date.now()){
+  const base=moodBase(p,now)
+  const minutes=pendingHungryMinutes(p,now)
+  if(!minutes)return base
+  return base-Math.min(minutes*hungryMoodLoss,Math.max(0,base-moodFloor))
+}
+// 把到 now 为止的「饿肚子掉心情」结算进 moodUntil；未跟随人物时不生效，最低扣到 40。
+export function settleMood(p,now=Date.now()){
+  if(!p)return 0
+  if(!decayActive(p,now)){p.hungryAt=0;return 0}
+  if(!p.hungryAt){p.hungryAt=now;return 0}
+  const minutes=Math.floor((now-p.hungryAt)/hungryTick)
+  if(minutes<1)return 0
+  p.hungryAt+=minutes*hungryTick
+  return cutMood(p,minutes*hungryMoodLoss,now)
+}
+// 回家休息不再自动恢复饱食：宠物需要主人喂食后才会重新跟随。
+// 饱食变化后同步掉心情计时起点：刚进入饥饿区间从此刻计时，离开则清零。
+function syncHungry(p,prev,now=Date.now()){
+  if(p.resting||p.fullness<10||p.fullness>=40||p.moodUntil<=now){p.hungryAt=0;return}
+  const wasHungry=prev>=10&&prev<40
+  if(!wasHungry||!p.hungryAt)p.hungryAt=now
+}
+// 统一的饱食扣减：饱食低于 10 进入回家休息；饥饿每分钟掉心情由 settleMood 处理。
+function loseFullness(p,cut,now=Date.now()){
+  const prev=p.fullness
+  const actual=Math.min(prev,Math.max(0,Math.floor(cut)))
+  if(!actual)return 0
+  p.fullness=prev-actual
+  if(p.fullness<10&&!p.resting){p.resting=true;p.restAt=now}
+  if(p.resting)p.hungryAt=0
+  else syncHungry(p,prev,now)
+  return actual
+}
+function restoreMood(p,n,now=Date.now()){
+  settleMood(p,now)
   const before=moodValue(p,now)
   p.moodUntil=Math.min(now+fullMoodTime,Math.max(now,p.moodUntil)+n*moodStep)
   return moodValue(p,now)-before
 }
-export function canGoOut(p,now=Date.now()){return p.fullness>=10&&moodValue(p,now)>0}
+export function canGoOut(p,now=Date.now()){return !p.resting&&p.fullness>=10&&moodValue(p,now)>0}
 export const gear=['scarf','bow','bee','flower','cape']
 export const resources=['leaf','wood','shell','yarn']
 export const cost={
   dogCan:10,catCan:10,bunnyCan:10,foxCan:12,parrotCan:12,penguinCan:12,
   ball:260,duck:280,frisbee:300,scarf:950,flower:975,bow:1000,cape:1025,bee:1050
 }
-export const levels={plus:'10 以内加法','10':'10 以内加减','20':'20 以内加减','50':'50 以内加减','100':'100 以内加减'}
-export const rewardLimits=[5,10,15]
+export const levels={k:'幼儿园数感',plus:'10 以内加法','10':'10 以内加减','20':'20 以内加减','50':'50 以内加减','100':'100 以内加减'}
+// 学段固定为幼儿园 / 小学，决定玩哪一组内容。
+export const groups=[
+  {level:'k',label:'幼儿园',detail:'数字钓鱼 · 数数摘果 · 泳池消消乐'},
+  {level:'p',label:'小学',detail:'一至六年级题库 · 钓鱼 · 摘果 · 泳池消消乐'}
+]
+export const groupOf=level=>groups.find(g=>g.level===level)??groups[0]
+// 保留 stages/stageOf 作为旧接口：学段即内容分组，供历史存档与界面显示复用。
+export const stages=groups
+export const stageOf=groupOf
+// 小学题库来自年级题库独立 Mod：一至六年级上册 / 下册共 12 档。
+export const gradeLevels=Object.freeze(Object.fromEntries(
+  ['一','二','三','四','五','六'].flatMap((name,i)=>[
+    ['g'+(i+1)+'a',name+'年级上'],
+    ['g'+(i+1)+'b',name+'年级下']
+  ])
+))
+const gradeDetails={
+  g1a:'数一数 · 10 以内加减 · 钟表',
+  g1b:'20 以内退位减 · 100 以内数 · 人民币',
+  g2a:'表内乘法 · 100 以内加减 · 角',
+  g2b:'表内除法 · 混合运算 · 万以内数',
+  g3a:'万以内加减 · 多位数乘一位数 · 分数',
+  g3b:'两位数乘两位数 · 面积 · 小数',
+  g4a:'大数 · 三位数乘两位数 · 角的度量',
+  g4b:'四则运算 · 运算定律 · 小数与三角形',
+  g5a:'小数乘除 · 简易方程 · 多边形面积',
+  g5b:'因数倍数 · 长方体和正方体 · 分数',
+  g6a:'分数乘除 · 比 · 圆和百分数',
+  g6b:'负数 · 圆柱与圆锥 · 比例'
+}
+// 每个学段各自拥有难度选项：先选学段，再选该学段内部的难度。
+// range 保留为 100，供旧存档的 s.level 校验与通用题库兼容。
+export const difficulties={
+  k:[
+    {level:'10',label:'10 以内',detail:'10 以内加减与数感',range:10},
+    {level:'20',label:'20 以内',detail:'20 以内加减与数感',range:20},
+    {level:'50',label:'50 以内',detail:'50 以内加减与数感',range:50},
+    {level:'100',label:'100 以内',detail:'100 以内加减与数感',range:100}
+  ],
+  p:Object.keys(gradeLevels).map(level=>({level,label:gradeLevels[level],detail:gradeDetails[level],range:100}))
+}
+export const difficultyList=group=>difficulties[group]??difficulties.k
+export const difficultyOf=(group,level)=>{
+  const list=difficultyList(group)
+  return list.find(d=>d.level===level)??list[0]
+}
+export const greaterLimit=level=>level==='100'?100:level==='50'?50:level==='20'?20:10
+export const rewardLimits=[5,10,15,20,30]
+export const mathCoinPerQuestion=5, rewardCoinMax=50, appleCoinMax=15
 export const poolHintPrice=50
+// 击球游戏每日随机宝石上限、连击奖励门槛与额外破纪录宝石说明。
+export const ballGemMax=3, ballGemStreak=10
 export const invitationCost=10
 export const mushroomLimit=2
 export const shipPrice=100000
@@ -76,9 +178,9 @@ export function buyShip(s){
   s.ownsShip=true
   return true
 }
-const defaultLimit=10, dailyCoins=50, gamePrize=10, prayerPrize=20, bonusEvery=5
+const defaultLimit=10, dailyCoins=rewardCoinMax, gamePrize=10, prayerPrize=20, bonusEvery=5
 const hour=60*60*1000, growthTime=2*hour, cropLimit=5
-const fishingLimit=5
+// 钓鱼次数不设上限（fishingDay.count 仍累加，仅用于与 total 的一致性校验）。
 const harvestLimits={apple:3,wood:3}
 export const xpLimit=100
 // Cumulative experience for levels 1–30. The steps grow as the island opens.
@@ -119,16 +221,22 @@ export function canSkill(s,id,now=Date.now()){
 }
 export function useSkill(s,id,now=Date.now()){
   if(!canSkill(s,id,now))return false
-  s.friends[id].fullness-=skillCost
-  return true
+  const p=s.friends[id]
+  // 宠物未跟随人物时，饱食与心情的减少操作不生效。
+  if(!canGoOut(p,now))return false
+  settleMood(p,now)
+  return loseFullness(p,skillCost,now)>0
 }
-function member(id){return {name:animals[id].name,affection:25,fullness:80,moodUntil:Date.now()+fullMoodTime,outfit:'none',fed:0,played:0}}
+function member(id){return {name:animals[id].name,affection:25,fullness:80,moodUntil:Date.now()+fullMoodTime,hungryAt:0,resting:false,restAt:0,outfit:'none',fed:0,played:0}}
 export function newGame(){
   return {
-    profile:null,version:1,rangeVersion:2,morningAt:0,ownsShip:false,reefStars:0,sound:true,music:true,level:'50',coins:0,
+    profile:null,version:1,rangeVersion:4,morningAt:0,ownsShip:false,reefStars:0,sound:true,music:true,
+    group:'k',difficulties:{k:'10',p:'g1a'},level:'10',coins:0,
     xp:0,xpDay:{date:today(),count:0},
-    limit:defaultLimit,daily:newDay(),cropDay:{date:today(),count:0},fishingDay:{date:today(),count:0},
+    limit:defaultLimit,daily:newDay(),cropDay:{date:today(),count:0},fishingDay:newFishingDay(),
     mushroomDay:{date:today(),count:0},harvestToday:newHarvest(),blessing:{date:'',surprise:''},
+    appleDay:{date:today(),coins:0},ballDay:newBallDay(),ballBest:0,ballPlayed:false,
+    careDay:newCareDay(),qDay:{date:today(),correct:[]},qHistory:[],
     pool:{cleared:0,board:null},sand:newSand(),mushroom:newMushroomProgress(),
     active:'dog',residents:['dog'],friends:{dog:member('dog')},
     plots:[{kind:'carrot',end:1},{kind:'berry',end:1},null],
@@ -141,6 +249,9 @@ export function newGame(){
 const int=(v,max=9999999)=>Number.isInteger(v)&&v>=0&&v<=max
 function newDay(date=today()){return {date,count:0,login:0,math:0,games:0,freeHint:true}}
 function newHarvest(date=today()){return {date,apple:0,wood:0}}
+function newFishingDay(date=today()){return {date,count:0,coins:0,gems:0}}
+function newBallDay(date=today()){return {date,paid:0,gems:0,plays:0}}
+function newCareDay(date=today()){return {date,pat:0,boat:false,dig:false,harvest:false,apple:false,record:false}}
 function newMushroomProgress(){return {level:1,tickets:0,invitation:false}}
 function validDate(date){
   if(typeof date!=='string'||!/^\d{4}-\d{1,2}-\d{1,2}$/.test(date))return false
@@ -153,13 +264,21 @@ function validDaily(daily,total){
     !validDate(daily.date))return false
   if(!['login','math','games','freeHint'].some(k=>Object.hasOwn(daily,k)))return true // legacy counter
   if(Object.hasOwn(daily,'freeHint')&&typeof daily.freeHint!=='boolean')return false
+  // count 为当天已消耗的答题箱金币次数（答对与答错都算），math 只累计答对金币：
+  // 因此 math 不能超过 count × 5（旧版 3/5 金币阶梯迁移来的 math 可能是非 5 的倍数，保留兼容）。
   return (daily.login===0||daily.login===dailyCoins)&&
     int(daily.games,dailyCoins)&&daily.games%gamePrize===0&&
-    int(daily.math,dailyCoins)&&(daily.count?daily.math>=daily.count:daily.math===0)
+    int(daily.math,Math.max(...rewardLimits)*mathCoinPerQuestion)&&
+    daily.math<=daily.count*mathCoinPerQuestion
 }
 export function validate(state){
   const has=(dict,k)=>typeof k==='string'&&Object.hasOwn(dict,k)
-  const expression=q=>int(q?.a,100)&&int(q?.b,100)&&['+','-'].includes(q.op)&&int(q.op==='+'?q.a+q.b:q.a-q.b,100)
+  const number=n=>Number.isFinite(n)&&n>=0&&n<=100000000&&Math.abs(n*100-Math.round(n*100))<1e-5
+  const word=v=>typeof v==='string'&&v.trim().length>0&&v.length<=300
+  const expression=q=>q?.prompt!==undefined?word(q.prompt):
+    !!q&&operators.includes(q.op)&&number(q.a)&&number(q.b)&&
+      (q.c===undefined||operators.includes(q.op2)&&number(q.c))&&number(valueOf(q))
+  const record=q=>expression(q)&&(q.prompt!==undefined?word(q.answer):q.answer===valueOf(q))
   if(!state||state.version!==1||!has(levels,state.level)||!has(animals,state.active)||
     typeof state.sound!=='boolean'||typeof state.music!=='boolean'||typeof state.today!=='string'||
     !['coins','total','first','harvests','rounds'].every(k=>int(state[k]))||
@@ -175,12 +294,15 @@ export function validate(state){
       (!Object.hasOwn(p,'xp')||int(p.xp))&&
       (!Object.hasOwn(p,'fullness')||int(p.fullness,100))&&
       (!Object.hasOwn(p,'moodUntil')||int(p.moodUntil,Number.MAX_SAFE_INTEGER))&&
+      (!Object.hasOwn(p,'hungryAt')||int(p.hungryAt,Number.MAX_SAFE_INTEGER))&&
+      (!Object.hasOwn(p,'resting')||typeof p.resting==='boolean')&&
+      (!Object.hasOwn(p,'restAt')||int(p.restAt,Number.MAX_SAFE_INTEGER))&&
       (p.outfit==='none'||(gear.includes(p.outfit)&&state.bag[p.outfit])))||
     !Array.isArray(state.taken)||state.taken.length>2||new Set(state.taken).size!==state.taken.length||
     !state.taken.every(k=>['leaf','wood','shell'].includes(k))||
     state.first>state.total||(state.last!==null&&!expression(state.last))||
     !Array.isArray(state.recent)||state.recent.length>10||state.recent.length>state.total||
-    !state.recent.every(q=>expression(q)&&q.answer===(q.op==='+'?q.a+q.b:q.a-q.b)&&typeof q.ok==='boolean'&&
+    !state.recent.every(q=>record(q)&&typeof q.ok==='boolean'&&
       (!Object.hasOwn(q,'miss')||typeof q.miss==='boolean'&&!(q.miss&&q.ok))))throw Error('存档不完整')
   const firstInHistory=state.recent.filter(q=>q.ok).length
   if(firstInHistory>state.first||state.recent.length-firstInHistory>state.total-state.first)throw Error('练习记录不完整')
@@ -209,11 +331,48 @@ export function validate(state){
     delete pet.xp
     if(!Object.hasOwn(pet,'fullness'))pet.fullness=80
     if(!Object.hasOwn(pet,'moodUntil'))pet.moodUntil=Date.now()+fullMoodTime
+    if(!Object.hasOwn(pet,'hungryAt'))pet.hungryAt=0
+    if(!Object.hasOwn(pet,'resting'))pet.resting=pet.fullness<10
+    if(!Object.hasOwn(pet,'restAt'))pet.restAt=0
   }
-  if(state.rangeVersion!==2){
+  // 旧档只迁移一次：v3 存档不能再次执行 v2 的 20→50 改写。
+  if((Number(state.rangeVersion)||0)<2){
     if(state.level==='20')state.level='50'
     state.rangeVersion=2
   }
+  // v3：学段拆为内容分组与数字难度；v4：难度按学段分别保存（现已去掉初中）。
+  const migratingRange=(Number(state.rangeVersion)||0)<4
+  if(migratingRange){
+    if(!Object.hasOwn(state,'group'))state.group=state.level==='k'?'k':'p'
+    const mapping=state.group==='k'
+      ? {'k':'10','plus':'10','10':'10','20':'20','50':'50','100':'100'}
+      : {'k':'g1a','plus':'g1a','10':'g1a','20':'g2a','50':'g4a','100':'g6a'}
+    state.difficulties={
+      k:'10',p:'g1a',...(state.difficulties&&!Array.isArray(state.difficulties)?state.difficulties:{}),
+      [state.group]:mapping[state.level]??difficultyList(state.group)[0].level
+    }
+    state.rangeVersion=4
+  }
+  if(!Object.hasOwn(state,'group'))state.group='k'
+  // 初中已移除：旧档的初中进度改为小学一年级，避免存档失效。
+  if(state.group==='j'){state.group='p';state.level='100'}
+  if(!groups.some(g=>g.level===state.group))throw Error('学段分组不完整')
+  if(!state.difficulties||Array.isArray(state.difficulties))state.difficulties={k:'10',p:'g1a'}
+  delete state.difficulties.j
+  // 旧版小学档位只有年级（g1～g6），迁移到对应年级上册。
+  if(/^g[1-6]$/.test(state.difficulties.p))state.difficulties.p+='a'
+  for(const g of groups){
+    if(!difficultyList(g.level).some(d=>d.level===state.difficulties[g.level])){
+      state.difficulties[g.level]=difficultyList(g.level)[0].level
+    }
+  }
+  // s.level 仍是出题数字范围，供既有题库与存档校验复用。
+  // 迁移时才按新档位改写；已是 v4 的存档保留现有范围（兼容直接调整 level 的旧调用）。
+  if(migratingRange)state.level=String(difficultyOf(state.group,state.difficulties[state.group]).range)
+  if(!has(levels,state.level))throw Error('答题难度不完整')
+  // 旧的连对阶梯字段不再使用，保留读取兼容但不影响难度。
+  delete state.mathStep
+  delete state.mathStreak
   if(!Object.hasOwn(state,'daily'))state.daily=newDay()
   else if(!Object.hasOwn(state.daily,'math')){
     // Deduct what the old 3/5-coin schedule already paid today, without changing the wallet.
@@ -226,14 +385,42 @@ export function validate(state){
   const cropDay=state.cropDay
   if(!cropDay||Array.isArray(cropDay)||!validDate(cropDay.date)||
     !int(cropDay.count,cropLimit)||cropDay.count+state.daily.count>state.total)throw Error('菜园答题记录不完整')
-  if(!Object.hasOwn(state,'fishingDay'))state.fishingDay={date:today(),count:0}
+  if(!Object.hasOwn(state,'fishingDay'))state.fishingDay=newFishingDay()
   const fishing=state.fishingDay
-  // A rewarded catch shares one exercise with the daily quiz. A miss never
-  // overlaps a paid answer, and a garden exercise never counts as fishing.
+  // 钓鱼奖励与答题箱分开计算：fishingDay 单独记录次数、每日金币与宝石数。
+  if(fishing&&!Array.isArray(fishing)&&typeof fishing==='object'&&validDate(fishing.date)){
+    if(!Object.hasOwn(fishing,'coins'))fishing.coins=0
+    if(!Object.hasOwn(fishing,'gems'))fishing.gems=0
+  }
   const nonGarden=state.total-cropDay.count
-  if(!fishing||Array.isArray(fishing)||!validDate(fishing.date)||!int(fishing.count,fishingLimit)||
+  // 钓鱼次数不设上限：只校验为非负整数；每日金币最多 50，宝石最多 2。
+  if(!fishing||Array.isArray(fishing)||!validDate(fishing.date)||!int(fishing.count)||
+    !int(fishing.coins,dailyCoins)||!int(fishing.gems,2)||
     fishing.count+(fishing.date===state.daily.date?0:state.daily.count)>nonGarden||
-    state.daily.count+state.recent.filter(q=>q.miss).length>nonGarden)throw Error('钓鱼记录不完整')
+    state.daily.count>nonGarden||
+    state.daily.math/mathCoinPerQuestion+state.recent.filter(q=>q.miss).length>nonGarden)throw Error('钓鱼记录不完整')
+  if(!Object.hasOwn(state,'appleDay'))state.appleDay={date:today(),coins:0}
+  const appleDay=state.appleDay
+  if(!appleDay||Array.isArray(appleDay)||!validDate(appleDay.date)||!int(appleDay.coins,appleCoinMax))
+    throw Error('摘苹果奖励记录不完整')
+  if(!Object.hasOwn(state,'ballDay'))state.ballDay=newBallDay()
+  const ballDay=state.ballDay
+  if(ballDay&&!Array.isArray(ballDay)&&typeof ballDay==='object'&&!Object.hasOwn(ballDay,'gems'))ballDay.gems=0
+  // 旧存档没有当日击球次数：今日已有最高连击说明今天至少玩过一局，记为 1 局。
+  if(ballDay&&!Array.isArray(ballDay)&&typeof ballDay==='object'&&!Object.hasOwn(ballDay,'plays'))
+    ballDay.plays=state.ballPlayed||state.ballBest>0?1:0
+  if(!ballDay||Array.isArray(ballDay)||!validDate(ballDay.date)||!int(ballDay.paid,10)||
+    !int(ballDay.gems,ballGemMax)||!int(ballDay.plays,9999))throw Error('击球奖励记录不完整')
+  if(!Object.hasOwn(state,'ballBest'))state.ballBest=0
+  if(!int(state.ballBest))throw Error('击球纪录不完整')
+  // 旧存档没记录「是否已经玩过击球」：已有纪录视为玩过，否则保留首次基线规则。
+  if(!Object.hasOwn(state,'ballPlayed'))state.ballPlayed=state.ballBest>0
+  if(typeof state.ballPlayed!=='boolean')throw Error('击球纪录不完整')
+  if(!Object.hasOwn(state,'careDay'))state.careDay=newCareDay()
+  const careDay=state.careDay
+  if(!careDay||Array.isArray(careDay)||!validDate(careDay.date)||!int(careDay.pat,5)||
+    !['boat','dig','harvest','apple','record'].every(k=>typeof careDay[k]==='boolean'))
+    throw Error('宠物照顾记录不完整')
   if(!Object.hasOwn(state,'blessing'))state.blessing={date:'',surprise:''}
   const blessing=state.blessing
   if(!blessing||Array.isArray(blessing)||(blessing.date!==''&&!validDate(blessing.date))||
@@ -244,6 +431,18 @@ export function validate(state){
   if(!harvest||Array.isArray(harvest)||!validDate(harvest.date)||
     !Object.entries(harvestLimits).every(([id,max])=>int(harvest[id],max)))throw Error('采集记录不完整')
   if(!Object.hasOwn(state,'limit'))state.limit=defaultLimit
+  if(state.daily.math>Math.max(dailyCoins,state.limit*mathCoinPerQuestion))throw Error('答题奖励记录不完整')
+  // 出题去重记录：qDay 保存当天一次答对的题目标识；qHistory 保存最近一次答对过的题目，用于跨天降低重复率。
+  if(!Object.hasOwn(state,'qDay'))state.qDay={date:today(),correct:[]}
+  const qDay=state.qDay
+  if(!qDay||Array.isArray(qDay)||!validDate(qDay.date)||!Array.isArray(qDay.correct)||
+    qDay.correct.length>2000||
+    !qDay.correct.every(k=>typeof k==='string'&&k.length>0&&k.length<=320)||
+    new Set(qDay.correct).size!==qDay.correct.length)throw Error('出题记录不完整')
+  if(!Object.hasOwn(state,'qHistory'))state.qHistory=[]
+  if(!Array.isArray(state.qHistory)||state.qHistory.length>200||
+    !state.qHistory.every(k=>typeof k==='string'&&k.length>0&&k.length<=320)||
+    new Set(state.qHistory).size!==state.qHistory.length)throw Error('出题记录不完整')
   if(!Object.hasOwn(state,'cooking'))state.cooking=null
   const pot=state.cooking
   if(pot!==null&&(!pot||Array.isArray(pot)||!has(recipes,pot.id)||!int(pot.start,Date.now())||
@@ -260,6 +459,13 @@ export function validate(state){
   if(!Object.hasOwn(state,'sand'))state.sand=newSand()
   const {pool,sand}=state
   if(!pool||!int(pool.cleared,linkLevels.length))throw Error('泳池进度不完整')
+  // 消消乐统一为 30 关：合并旧的形状配对进度，删除不再使用的 kinder 字段。
+  // 旧字段存在但越界时视为损坏存档，避免静默丢掉玩家进度。
+  if(Object.hasOwn(pool,'kinder')){
+    if(!int(pool.kinder,linkLevels.length))throw Error('泳池进度不完整')
+    pool.cleared=Math.max(pool.cleared,pool.kinder)
+  }
+  delete pool.kinder
   if(pool.board!==null){
     const board=pool.board
     if(board?.level!==pool.cleared+1||board.settled||
@@ -380,10 +586,19 @@ function rollCatch(rng){
   return null // The remaining 194 slots are empty.
 }
 export function digClam(s,id,rng=Math.random){
+  currentDay(s)
   const round=s.sand
   if(!int(id,holes-1)||round.open.includes(id))return null
   if(round.target!==id)return {kind:'wrong'}
   if(++round.taps<round.needed)return {kind:'digging'}
+  // 每挖出一个沙坑（挖到一次蛤蜊）消耗 1 点饱食；每日首次挖蛤蜊心情 +5。
+  // 宠物未跟随（饱食 <10 或心情为 0）时，不参与也不扣减。
+  const pet=s.friends[s.active],now=Date.now()
+  if(pet&&canGoOut(pet,now)){
+    settleMood(pet,now)
+    loseFullness(pet,1,now)
+    if(!s.careDay.dig){s.careDay.dig=true;restoreMood(pet,5,now)}
+  }
   const item=rollCatch(rng)
   round.open.push(id)
   round.finds.push(item)
@@ -453,9 +668,16 @@ export function feed(s,item,now=Date.now()){
   if(!food.includes(item)||!(s.bag[item]>0)||(cans.includes(item)&&item!==s.active+'Can')||
     !int(now,Number.MAX_SAFE_INTEGER-fullMoodTime))return null
   const pet=s.friends[s.active]
+  // 饱食已满时不再进食，保留食物并提示玩家。
+  if(pet.fullness>=100)return null
+  settleMood(pet,now)
+  const prev=pet.fullness
   give(s,item,-1)
   pet.fed++
-  pet.fullness=Math.min(100,pet.fullness+foodFullness[item])
+  pet.fullness=Math.min(100,prev+foodFullness[item])
+  // 喂食让饱食回到 10 以上后，宠物结束回家休息重新跟随。
+  if(pet.resting&&pet.fullness>=10){pet.resting=false;pet.restAt=0}
+  syncHungry(pet,prev,now)
   restoreMood(pet,foodMood,now)
   addXp(s,10)
   const amount=animals[s.active].fav===item||meals.includes(item)||cans.includes(item)?4:2
@@ -471,6 +693,12 @@ export function garden(s,i,what,now=Date.now()){
     give(s,p.kind,what==='harvest'?3:2)
     s.harvests++
     s.plots[i]=null
+    // 每日首次收菜：宠物心情 +5。
+    currentDay(s)
+    if(!s.careDay.harvest){
+      s.careDay.harvest=true
+      restoreMood(s.friends[s.active],5,now)
+    }
   }else return false
   return true
 }
@@ -491,27 +719,161 @@ export function gather(s,id){
   if(!remainingHarvest(s,id))return 0
   s.harvestToday[id]++
   give(s,id)
+  // 每日首次摘苹果：宠物心情 +5。
+  if(id==='apple'&&!s.careDay.apple){
+    s.careDay.apple=true
+    restoreMood(s.friends[s.active],5)
+  }
   return 1
 }
 const currentQuestions=new WeakMap()
-export function question(s){
-  const q={...nextQuestion(s.level,s.last),tried:[],hint:null,done:false}
+const gradeCode=code=>typeof code==='string'&&Object.hasOwn(gradeLevels,code)
+// 题目唯一标识：文字题按题干，算式题按数字与运算符；不包含选项顺序，方便判重。
+function questionKey(q){
+  if(!q)return ''
+  if(q.prompt!==undefined)return 't|'+String(q.prompt)
+  return 'a|'+[q.kind||'',q.a,q.op,q.b,q.c??'',q.op2??''].join('|')
+}
+function markQuestionCorrect(s,q){
+  const key=questionKey(q)
+  if(!key)return
+  currentDay(s)
+  if(!s.qDay||s.qDay.date!==today())s.qDay={date:today(),correct:[]}
+  if(!s.qDay.correct.includes(key)){
+    s.qDay.correct.push(key)
+    if(s.qDay.correct.length>2000)s.qDay.correct.splice(0,s.qDay.correct.length-2000)
+  }
+  if(!Array.isArray(s.qHistory))s.qHistory=[]
+  s.qHistory=[key,...s.qHistory.filter(k=>k!==key)].slice(0,200)
+}
+// 同一天一次答对的题不再重复出；答错过的题仍可出现。
+// 多次候选中优先选未在最近 200 道答对题目里的题，让跨天重复也尽量稀疏；
+// 若题库选项不足以避开，则退回当天未答对或最久未答对的题，保证始终能出题。
+function pickQuestion(s,make){
+  currentDay(s)
+  const todaySet=new Set(s.qDay?.date===today()?s.qDay.correct:[])
+  const history=Array.isArray(s.qHistory)?s.qHistory:[]
+  const rank=new Map(history.map((k,i)=>[k,i]))
+  let fallback='',fallbackQ=null,oldest=-1,todayFallback=null
+  for(let i=0;i<64;i++){
+    const q=make()
+    if(!q)continue
+    const key=questionKey(q)
+    if(todaySet.has(key)){if(!todayFallback)todayFallback=q;continue}
+    const at=rank.has(key)?rank.get(key):-1
+    if(at===-1)return q
+    if(at>oldest){oldest=at;fallback=key;fallbackQ=q}
+  }
+  return fallbackQ||todayFallback||make()
+}
+// 出题难度取家长后台为当前学段单独设置的档位，不再随连对自动升档。
+// 小学使用年级题库独立 Mod 的 12 档题库（一至六年级上/下册），
+// 答题箱、钓鱼、摘苹果/菜园与击球都按后台选择的年级档位出题。
+export function question(s,kind){
+  const group=groups.some(g=>g.level===s.group)?s.group:'k'
+  const code=s.difficulties?.[group]??difficultyList(group)[0].level
+  const diff=difficultyOf(group,code)
+  const range=diff.range??greaterLimit(s.level)
+  const base=pickQuestion(s,()=>{
+    if(group==='p'&&gradeCode(code))return gradeQuestion(code,s.last)
+    if(kind==='greater'){
+      // 钓鱼：幼儿园段保留比大小（仅两个选项 / 两条鱼）。
+      return group==='k'?greaterQuestion(undefined,range):nextQuestion(s.level,s.last)
+    }
+    if(kind==='count'||kind==='apple')return countQuestion()
+    return nextQuestion(s.level,s.last)
+  })
+  const q={...base,tried:[],hint:null,done:false}
+  if(kind==='greater')q.fishing=true
+  if(kind==='apple')q.apple=true
   currentQuestions.set(s,{q,date:today()})
   return q
 }
+// 快问快答击球：小学按后台设置的年级题库出题，幼儿园沿用对应范围加减法。
+export function quickQuestion(s){
+  const group=groups.some(g=>g.level===s.group)?s.group:'k'
+  const code=s.difficulties?.[group]??difficultyList(group)[0].level
+  const diff=difficultyOf(group,code)
+  const base=pickQuestion(s,()=>{
+    if(group==='p'&&gradeCode(code))return gradeQuestion(code,s.last)
+    const range=diff.range??greaterLimit(s.level)
+    return nextQuestion(String(greaterLimit(String(range))),s.last)
+  })
+  const q={...base,tried:[],hint:null,done:false,quiz:true}
+  currentQuestions.set(s,{q,date:today()})
+  return q
+}
+// 钓鱼次数不设上限：保留函数与调用点的兼容，始终返回 Infinity。
+// fishingDay.count 逐次累加（答对答错都算），用于每日前 10 次金币奖励次数与一致性校验。
 export function fishingLeft(s){
   currentDay(s)
-  return fishingLimit-s.fishingDay.count
+  return Infinity
+}
+// 每日金币奖励次数固定为 10 次（10 × 5 = 50 金币）：答对与答错都消耗一次；
+// fishingDay.count 已逐次累加（含答错），超过 10 次后不再发放金币。
+const fishingRewardAttempts=dailyCoins/mathCoinPerQuestion
+function fishingReward(s){
+  if(s.fishingDay.count>fishingRewardAttempts)return {coins:0,bonus:false,rewarded:false}
+  const coins=Math.min(mathCoinPerQuestion,dailyCoins-s.fishingDay.coins)
+  if(!coins)return {coins:0,bonus:false,rewarded:false}
+  s.fishingDay.coins+=coins
+  s.coins+=coins
+  return {coins,bonus:false,rewarded:coins>0}
 }
 export function answerFishing(s,q,n){
+  currentDay(s)
   const pending=currentQuestions.get(s)
-  if(!pending||pending.q!==q||pending.date!==today()||q.plot!==undefined||q.tried?.length||!fishingLeft(s))return null
+  if(!pending||pending.q!==q||pending.date!==today()||q.plot!==undefined||q.tried?.length)return null
   const caught=recordAnswer(s,q,n,true)
   if(caught===null)return null
   s.fishingDay.count++
   if(!caught)return {miss:true}
   give(s,'fish')
-  return {miss:false,...mathReward(s)}
+  return {miss:false,...fishingReward(s)}
+}
+// 海上钓鱼：沿用钓鱼出题逻辑；每天最多有机会额外钓到 2 颗随机宝石。
+export const boatGemChance=.2
+export function answerBoatFishing(s,q,n,rng=Math.random){
+  currentDay(s)
+  const pending=currentQuestions.get(s)
+  if(!pending||pending.q!==q||pending.date!==today()||q.plot!==undefined||q.tried?.length)return null
+  const caught=recordAnswer(s,q,n,true)
+  if(caught===null)return null
+  s.fishingDay.count++
+  if(!caught)return {miss:true}
+  give(s,'fish')
+  let gem=''
+  if(s.fishingDay.gems<2&&rng()<boatGemChance){
+    const ids=Object.keys(treasureValues)
+    gem=ids[Math.min(ids.length-1,Math.floor(rng()*ids.length))]
+    give(s,gem)
+    s.fishingDay.gems++
+  }
+  return {miss:false,gem,...fishingReward(s)}
+}
+// 快问快答击球：答对记入每日前 10 题、每题 5 金币（最高 50）；不再与答题箱共用额度。
+export function answerBall(s,q,n){
+  currentDay(s)
+  const pending=currentQuestions.get(s)
+  if(!pending||pending.q!==q||pending.date!==today()||q.plot!==undefined||q.tried?.length)return null
+  // 每日击球金币达到上限后，继续答题不再给金币，也不再增加人物经验。
+  const capped=s.ballDay.paid>=10
+  const ok=recordAnswer(s,q,n,true,!capped)
+  if(ok===null)return null
+  if(!ok)return {miss:true,correct:false,coins:0,rewarded:false}
+  let coins=0,rewarded=false
+  if(!capped){s.ballDay.paid++;coins=5;rewarded=true;s.coins+=coins}
+  return {miss:false,correct:true,coins,rewarded}
+}
+export function timeoutBall(s,q){
+  currentDay(s)
+  const pending=currentQuestions.get(s)
+  if(!pending||pending.q!==q||pending.date!==today()||q.done)return null
+  q.done=true
+  s.total++
+  s.last=questionRecord(q)
+  s.recent=[{...s.last,answer:q.answer,ok:false,miss:true},...s.recent].slice(0,10)
+  return {miss:true,timeout:true}
 }
 export function cropLeft(s){
   currentDay(s)
@@ -553,7 +915,11 @@ function currentDay(s){
   if(s.daily.date!==date)s.daily=newDay(date)
   if(s.xpDay.date!==date)s.xpDay={date,count:0}
   if(s.cropDay.date!==date)s.cropDay={date,count:0}
-  if(s.fishingDay.date!==date)s.fishingDay={date,count:0}
+  if(s.fishingDay.date!==date)s.fishingDay=newFishingDay(date)
+  if(s.appleDay.date!==date)s.appleDay={date,coins:0}
+  if(s.ballDay.date!==date){s.ballDay=newBallDay(date);s.ballBest=0}
+  if(s.careDay.date!==date)s.careDay=newCareDay(date)
+  if(s.qDay?.date!==date)s.qDay={date,correct:[]}
   if(s.mushroomDay.date!==date)s.mushroomDay={date,count:0}
   if(s.harvestToday.date!==date)s.harvestToday=newHarvest(date)
   if(s.blessing.date!==date)s.blessing.surprise=''
@@ -602,11 +968,151 @@ export function sellTreasure(s,id){
   return coins
 }
 export function dailyStatus(s){
-  const {count:used,login,math,games,freeHint}=currentDay(s),limit=s.limit
-  const left=Math.max(0,Math.min(limit-used,dailyCoins-math))
-  return {used,limit,left,maximum:dailyCoins,login,math,games,total:login+math+games,freeHint}
+  const day=currentDay(s),{count:used,login,math,games,freeHint}=day,limit=s.limit
+  // 答题箱每题固定 5 金币，每日上限 5 × 设置题数。
+  const mathMax=limit*mathCoinPerQuestion
+  const left=Math.max(0,Math.min(limit-used,Math.floor((mathMax-math)/mathCoinPerQuestion)))
+  const fishing=s.fishingDay.coins,apple=s.appleDay.coins,ball=s.ballDay.paid*5
+  const fishingAttemptsLeft=Math.max(0,fishingRewardAttempts-s.fishingDay.count)
+  return {used,limit,left,maximum:dailyCoins,login,math,games,fishing,apple,ball,
+    total:login+math+games+fishing+apple+ball,freeHint,
+    fishingLeft:Math.max(0,Math.min(dailyCoins-fishing,fishingAttemptsLeft*mathCoinPerQuestion)),
+    ballLeft:Math.max(0,dailyCoins-ball),
+    gems:s.fishingDay.gems,gemsLeft:Math.max(0,2-s.fishingDay.gems)}
 }
-function recordAnswer(s,q,n,singleTry=false){
+// 宠物照顾：饱食、心情与每日首次奖励。
+export function petCareStatus(s,now=Date.now(),id=s.active){
+  const p=s.friends[id],mood=moodValue(p,now),fullness=p.fullness
+  return {fullness,mood,hungry:fullness<40,sad:mood<40,resting:!!p.resting}
+}
+export function spendFullness(s,n=1,id=s.active,now=Date.now()){
+  const p=s.friends[id]
+  if(!p)return 0
+  // 宠物未跟随人物时，饱食与心情的减少操作不生效。
+  if(!canGoOut(p,now))return 0
+  settleMood(p,now)
+  return loseFullness(p,n,now)
+}
+export function patPetMood(s,id=s.active,now=Date.now()){
+  currentDay(s)
+  const p=s.friends[id]
+  if(!p)return null
+  if(s.careDay.pat>=5)return {mood:0,capped:true,left:0}
+  s.careDay.pat++
+  return {mood:restoreMood(p,1,now),capped:false,left:5-s.careDay.pat}
+}
+export function setSail(s,now=Date.now()){
+  currentDay(s)
+  const p=s.friends[s.active]
+  // 伙伴未跟随（饱食 <10 或心情为 0）时留在家，不扣饱食也不加心情。
+  if(!canGoOut(p,now))return {fullness:0,mood:0,first:false,withPet:false}
+  const cut=spendFullness(s,2,s.active,now)
+  // 出海扣 2 点饱食后跌破 10：宠物直接回家休息，不带着它上船。
+  if(!cut||p.resting||p.fullness<10)return {fullness:-cut,mood:0,first:false,withPet:false}
+  let mood=0,first=false
+  if(!s.careDay.boat){s.careDay.boat=true;first=true;mood=restoreMood(p,5,now)}
+  return {fullness:-cut,mood,first,withPet:true}
+}
+export function endBoatTrip(s,caught=false,now=Date.now()){
+  currentDay(s)
+  const gain=caught?2:1
+  return {mood:restoreMood(s.friends[s.active],gain,now),gain}
+}
+// 跟随游泳不再消耗饱食：保留函数供旧调用与兼容，始终返回 0。
+export function addSwimCost(){return 0}
+// 每次开始击球游戏时扣 2 点饱食；扣完后饱食低于 10（宠物自动回家休息）则不允许开始。
+export function startBallPlay(s,now=Date.now()){
+  currentDay(s)
+  const p=s.friends?.[s.active]
+  if(!p)return {cut:0,fullness:0,mood:0,resting:true,allowed:false}
+  const can=canGoOut(p,now)
+  const cut=can?spendFullness(s,2,s.active,now):0
+  return {cut,fullness:p.fullness,mood:moodValue(p,now),resting:!!p.resting,allowed:can&&!p.resting&&p.fullness>=10}
+}
+function randomTreasure(rng=Math.random){
+  const ids=Object.keys(treasureValues)
+  return ids[Math.max(0,Math.min(ids.length-1,Math.floor(rng()*ids.length)))]
+}
+// 弹窗文案换行：中文超过 max 字（默认 10 字）就算太长，优先在靠近中间的逗号等停顿处拆成两行。
+export function textLines(text,max=10){
+  const chars=[...String(text??'')]
+  if(chars.length<=max)return [chars.join('')]
+  const breaks='，,；;：:、。！？!?'
+  const mid=chars.length/2
+  let cut=-1,best=Infinity
+  for(let i=0;i<chars.length-1;i++){
+    if(!breaks.includes(chars[i]))continue
+    const at=i+1
+    if(at<chars.length*.2||at>chars.length*.8)continue
+    const dist=Math.abs(at-mid)
+    if(dist<best){best=dist;cut=at}
+  }
+  if(cut<0)cut=Math.ceil(chars.length/2)
+  return [chars.slice(0,cut).join(''),chars.slice(cut).join('')]
+}
+// 今日击球游戏实际已获得的宝石总数（连击里程碑宝石 + 每日首次创纪录额外一颗）。
+export function ballGemCount(s){
+  currentDay(s)
+  return s.ballDay.gems+(s.careDay.record?1:0)
+}
+// 点击泳池小球时的宝石提示：当天随机宝石未达上限优先提示连击奖励；
+// 达上限后若当天还没有创纪录，提示仍可拿创纪录额外宝石；两者都完成则提示明日再来。
+export function ballGemInfo(s){
+  currentDay(s)
+  const gems=s.ballDay.gems,left=Math.max(0,ballGemMax-gems)
+  const info=(kind,text,extra={})=>{
+    const lines=textLines(text)
+    return {kind,gems,left:kind==='streak'?left:0,max:ballGemMax,text,lines,recordAvailable:!s.careDay.record,...extra}
+  }
+  if(left>0)return info('streak','连击次数达到10次以上可获得一颗随机宝石，你今天还可以获得'+left+'颗')
+  if(!s.careDay.record)return info('record','你今日已获得'+ballGemMax+'颗宝石，每次首次破最高连击记录还可额外获得一颗',{recordAvailable:true})
+  return info('capped','击球游戏每日获取宝石已上限，继续为明天获取练习吧！',{recordAvailable:false})
+}
+// 击球过程中每次击飞后调用：只在连击达到 10、20…里程碑且当天随机宝石未满时立即给一颗随机宝石。
+// 当日首次创最高连击的额外宝石延迟到本局结束时由 recordBallResult() 结算并弹窗。
+export function ballHitRewards(s,count,rng=Math.random,now=Date.now()){
+  currentDay(s)
+  const value=Math.max(0,Math.floor(Number(count)||0))
+  const rewards=[]
+  if(!value)return rewards
+  if(value%ballGemStreak===0&&s.ballDay.gems<ballGemMax){
+    const gem=randomTreasure(rng)
+    give(s,gem)
+    s.ballDay.gems++
+    rewards.push({type:'streak',gem})
+  }
+  return rewards
+}
+// 结算一次击球游戏：每天的第一局只刷新今日最高连击基线，不算创纪录、不给额外宝石；
+// 当天第二局起，连击超过 10 次且超过今日最高连击才算创纪录，当日首次在本局结束时
+// 额外给一颗随机宝石与 10 心情。
+export function recordBallResult(s,count,now=Date.now(),rng=Math.random){
+  currentDay(s)
+  const value=Math.max(0,Math.floor(Number(count)||0))
+  const day=s.ballDay
+  const firstToday=day.plays<1
+  day.plays++
+  s.ballPlayed=true
+  if(value>s.ballBest){
+    s.ballBest=value
+    if(!firstToday&&value>ballGemStreak){
+      let mood=0,first=false,gem=''
+      if(!s.careDay.record){
+        s.careDay.record=true;first=true
+        gem=randomTreasure(rng)
+        give(s,gem)
+        mood=restoreMood(s.friends[s.active],10,now)
+      }
+      return {record:true,best:value,mood,first,gem}
+    }
+  }
+  return {record:false,best:s.ballBest,mood:0,first:false,gem:''}
+}
+function questionRecord(q){
+  if(q.prompt!==undefined)return {prompt:q.prompt}
+  return q.c===undefined?{a:q.a,b:q.b,op:q.op}:{a:q.a,b:q.b,op:q.op,c:q.c,op2:q.op2}
+}
+function recordAnswer(s,q,n,singleTry=false,withXp=true){
   if(!q||q.done||n===q.hint||!Array.isArray(q.options)||!q.options.includes(n)||
     !Array.isArray(q.tried)||q.tried.includes(n))return null
   const miss=n!==q.answer
@@ -617,29 +1123,54 @@ function recordAnswer(s,q,n,singleTry=false){
   q.done=true;s.total++
   const ok=!q.tried.length
   if(ok)s.first++
-  s.last={a:q.a,b:q.b,op:q.op}
+  s.last=questionRecord(q)
   const record={...s.last,answer:q.answer,ok}
   if(miss)record.miss=true
-  else addXp(s,5)
+  else if(withXp)addXp(s,5)
+  // 只有一次答对（没有先答错）的题才记入当天不重复与最近答对队列。
+  if(ok)markQuestionCorrect(s,q)
   s.recent=[record,...s.recent].slice(0,10)
   return !miss
 }
 export function answer(s,q,n){
   if(q?.plot!==undefined)return null
-  const result=recordAnswer(s,q,n)
-  if(result!==true)return result
-  return mathReward(s)
+  // 答题箱/摘苹果都只有一次作答机会：答错立即结束本题，只能进入下一题。
+  const result=recordAnswer(s,q,n,true)
+  if(result===null)return null
+  if(result!==true){
+    // 答题箱答错同样消耗一次每日金币奖励次数（摘苹果独立计算，不受影响）。
+    if(!q.apple)spendMathAttempt(s)
+    return {miss:true,correct:false,coins:0,bonus:false,rewarded:false}
+  }
+  return q.apple?appleReward(s):mathReward(s)
+}
+// 答题箱每日金币次数：当天已消耗次数达到题数上限后不再增加；答错只消耗次数不发金币。
+function spendMathAttempt(s){
+  const day=currentDay(s)
+  if(day.count>=s.limit)return
+  if(day.math>=s.limit*mathCoinPerQuestion)return
+  day.count++
+}
+function appleReward(s){
+  currentDay(s)
+  // 摘苹果每天最多 15 金币。
+  const coins=Math.max(0,Math.min(5,appleCoinMax-s.appleDay.coins))
+  s.appleDay.coins+=coins
+  s.coins+=coins
+  return {coins,bonus:false,rewarded:coins>0}
 }
 function mathReward(s){
-  const {used,limit,left,math}=dailyStatus(s)
+  const {limit,left,math}=dailyStatus(s)
   if(!left)return {coins:0,bonus:false,rewarded:false}
-  // Spread fractional shares across the quiz. After a limit change only the
-  // unspent coins are divided among the remaining rewarded questions.
-  const share=n=>Math.floor(dailyCoins*n/limit)
-  const amount=math===share(used)?share(used+1)-math:Math.round((dailyCoins-math)/left)
-  const coins=pay(s,'math',amount,s.daily)
+  // 每题固定 5 金币，每日上限 5 × 设置的题数。
+  const cap=limit*mathCoinPerQuestion
+  const coins=Math.max(0,Math.min(mathCoinPerQuestion,cap-math))
+  if(!coins)return {coins:0,bonus:false,rewarded:false}
+  s.daily.math+=coins
   s.daily.count++
-  const bonus=s.daily.count%bonusEvery===0
+  s.coins+=coins
+  // 每答对 5 题奖励 1 团毛线；答错只消耗次数，不影响答对计数。
+  const bonus=s.daily.math%(bonusEvery*mathCoinPerQuestion)===0
   if(bonus)give(s,'yarn')
   return {coins,bonus,rewarded:true}
 }

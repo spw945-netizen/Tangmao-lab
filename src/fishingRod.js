@@ -143,8 +143,9 @@ function leader(root){
   }
 }
 
-export function buildRod(scene,girl){
-  const display=marker(scene),root=group(scene),rod=pole(),float=bobber(),cast=leader(root)
+export function buildRod(scene,girl,options={}){
+  const display=options.marker===false?null:marker(scene),root=group(scene),rod=pole(),float=bobber(),cast=leader(root)
+  const lineX=options.lineX??-1.441,lineZ=options.lineZ??2.266
   const tip=new T.Vector3(),end=new T.Vector3(),dir=new T.Vector3(),up=new T.Vector3(0,1,0)
   const ripple=mesh(root,new T.RingGeometry(.907,1,32),new T.MeshBasicMaterial({color:0xebffff,transparent:true,opacity:.742,depthWrite:false}))
   ripple.rotation.x=-PI/2
@@ -152,20 +153,25 @@ export function buildRod(scene,girl){
   root.visible=false
   // Pass the chosen fish's world position and a 0..1 answer animation phase.
   return function updateRod(t,fishing,fishTarget=null,progress=0,miss=false){
-    display.visible=!fishing
+    if(display)display.visible=!fishing
     root.visible=!!fishing
     if(!fishing)return
     const p=T.MathUtils.clamp(progress,0,1)
     const active=!!fishTarget
     const pull=active&&!miss?smoothstep(p,.063,.817):0
     const flick=active&&miss?sin(p*PI):0
-    const hand=girl.userData.fish(t,pull,flick)
-    hand.getWorldPosition(rod.position)
+    if(typeof girl.userData.fish==='function'){
+      const hand=girl.userData.fish(t,pull,flick)
+      hand.getWorldPosition(rod.position)
+    }else{
+      // 坐船钓鱼的宠物：鱼竿固定在它身前。
+      rod.position.set(girl.position.x+.26,girl.position.y+.58,girl.position.z+.16)
+    }
     // Keep the rod and the fish outside the girl's silhouette when she reels in.
     dir.set(-.691+.068*pull,.812+.037*sin(2.7*t)+.35*pull-.151*flick,.637-.28*pull+.148*flick)
     rod.quaternion.setFromUnitVectors(up,dir.normalize())
     rod.localToWorld(tip.set(...guide))
-    const x=girl.position.x-1.441+.048*cos(t*1.9),z=girl.position.z+2.266+.051*sin(t*1.661)
+    const x=girl.position.x+lineX+.048*cos(t*1.9),z=girl.position.z+lineZ+.051*sin(t*1.661)
     const y=-.221+.036*cos(t*3.683)
     const follow=active?smoothstep(p,0,.136)*(miss?1-smoothstep(p,.139,.533):1):0
     if(!active)end.set(x,y,z)

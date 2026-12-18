@@ -81,7 +81,7 @@ test('old saves gain independent, empty seaside games without changing current p
 
 test('the original version-1 saves migrate XP, daily limits, difficulty and mini-games together',()=>{
   const old=newGame()
-  for(const key of ['pool','sand','daily','limit','rangeVersion']) delete old[key]
+  for(const key of ['pool','sand','daily','limit','rangeVersion','group','difficulties']) delete old[key]
   delete old.xp
   delete old.xpDay
   delete old.friends.dog.fullness
@@ -90,7 +90,7 @@ test('the original version-1 saves migrate XP, daily limits, difficulty and mini
   const s=reload(old)
   assert.equal(s.xp,16)
   assert.equal(s.friends.dog.fullness,80)
-  assert.equal(s.level,'50')
+  assert.equal(s.level,'100')
   assert.equal(s.limit,10)
   assert.deepEqual(s.daily,{date:today(),count:0,login:0,math:0,games:0,freeHint:true})
   assert.deepEqual(s.pool,{cleared:0,board:null})
@@ -458,7 +458,7 @@ test('seaside rewards stay separate from the arithmetic cap before and after it 
     }
     if(level===1){
       assert.equal(dailyStatus(s).left,1)
-      assert.deepEqual(solve(s),{coins:10,bonus:true,rewarded:true})
+      assert.deepEqual(solve(s),{coins:5,bonus:true,rewarded:true})
     }else{
       assert.equal(dailyStatus(s).left,0)
       assert.deepEqual(solve(s),{coins:0,bonus:false,rewarded:false})
@@ -466,7 +466,7 @@ test('seaside rewards stay separate from the arithmetic cap before and after it 
     assert.equal(s.plots[2].end,now+7200000)
     unchanged(s,()=>garden(s,2,'pick'),false)
   }
-  assert.equal(s.coins,90)
+  assert.equal(s.coins,65)
 })
 
 test('replays and completed digs share 50 coins, with a combined daily maximum of 150',t=>{
@@ -494,14 +494,14 @@ test('replays and completed digs share 50 coins, with a combined daily maximum o
   assert.equal(digRound(s).coins,0)
   assert.equal(s.bag.clam,clams+3)
   assert.equal(s.xp,100)
-  assert.deepEqual(dailyStatus(s),{used:10,limit:10,left:0,maximum:50,login:50,math:50,games:50,total:150,freeHint:true})
+  assert.deepEqual(dailyStatus(s),{used:10,limit:10,left:0,maximum:50,login:50,math:50,games:50,fishing:0,apple:0,ball:0,fishingLeft:50,ballLeft:50,gems:0,gemsLeft:2,total:150,freeHint:true})
   assert.equal(s.coins,150)
   s=reload(s)
   now+=1000
   unchanged(s,()=>clearPool(s,overCap))
   assert.deepEqual(clearPool(s,finish(createBoard(1))),{coins:10,xp:10,yarn:false})
   assert.equal(s.coins,160)
-  assert.deepEqual(dailyStatus(s),{used:0,limit:10,left:10,maximum:50,login:0,math:0,games:10,total:10,freeHint:true})
+  assert.deepEqual(dailyStatus(s),{used:0,limit:10,left:10,maximum:50,login:0,math:0,games:10,fishing:0,apple:0,ball:0,fishingLeft:50,ballLeft:50,gems:0,gemsLeft:2,total:10,freeHint:true})
   assert.equal(login(s),50)
   assert.equal(solve(s).coins,5)
   assert.equal(s.coins,215)
@@ -543,7 +543,7 @@ test('paid hints do not reopen daily reward allowances after all 150 coins are c
 })
 
 test('legacy unfinished layouts restart only the current stage, retaining completed levels and the wallet',()=>{
-  for(const [level,cols,rows,tile] of [[1,4,3,'dog'],[8,5,4,'berry'],[20,8,6,'bee']]){
+  for(const [level,cols,rows,tile] of [[1,4,3,'dog'],[7,5,4,'berry'],[18,8,6,'dog']]){
     const s=newGame()
     login(s)
     solve(s)

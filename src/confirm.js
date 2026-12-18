@@ -17,6 +17,8 @@ export function confirmation(s,act,k,page){
     case 'resetReef':return ['swap','重新开始这一关？','要重新开始这一关吗？','重新开始']
     case 'math':if(page!=='math')return ['book','开始答题？','要开始答题吗？'];break
     case 'fishing':return ['fish','去钓数字小鱼？','要去钓数字小鱼吗？']
+    case 'boat':return ['ship','坐小帆船出海？','要做小帆船，去海上航行和钓鱼吗？','出海','先不坐']
+    case 'swimAsk':return ['ring','一起游泳？','要和宠物一起游泳吗？','是的','先不游']
     case 'dig':return ['shovel','去挖蛤蜊？','要在沙滩挖蛤蜊吗？']
     case 'repeat':if(page==='dig')return ['shovel','再挖一次？','要再挖一次吗？'];break
     case 'play':return [k,'一起玩'+names[k]+'？','要和伙伴一起玩玩具吗？']
@@ -36,11 +38,11 @@ export function confirmation(s,act,k,page){
 
 // Keep the current screen intact, including a half-played board or a ripe plot.
 export function askFirst(box,prompt,accept){
-  const [icon,title,line,label='确认开始']=prompt
+  const [icon,title,line,label='确认开始',cancelLabel='取消']=prompt
   box.innerHTML='<section class="panel narrow activity-ask"><header><h2>'+i(icon)+'确认一下</h2><div class="tools">'+
     ib('listenAsk','speak','再听一遍','listen')+ib('cancelAsk','close','关闭','close')+'</div></header>'+
-    '<div class="portrait">'+i(icon)+'</div><div class="greeting">'+title+'</div><div class="row">'+
-    big('cancelAsk','back','取消','small')+big('acceptAsk','check',label,'gold')+'</div></section>'
+    '<div class="portrait">'+i(icon)+'</div><div class="greeting">'+title+'</div><p class="ask-line">'+line+'</p><div class="row">'+
+    big('cancelAsk','back',cancelLabel,'small')+big('acceptAsk','check',label,'gold')+'</div></section>'
   box.setAttribute('aria-label',title)
   const start=box.querySelector('[data-act="acceptAsk"]')
   start.disabled=true

@@ -30,8 +30,9 @@ const pictures = [
 // Each size spans several stages. Later stages of the same size favour
 // longer, more indirect connections. A picture has exactly one partner.
 export const linkLevels = [
-  [6,5,3], [6,6,3], [7,6,2], [8,6,3], [8,7,3], [8,8,2],
-  [9,8,3], [10,8,3], [11,8,3], [12,8,3], [12,9,2]
+  [2,2,1], [2,3,2], [3,4,2], [4,4,2], [5,4,3], [6,5,3],
+  [6,6,3], [7,6,2], [8,6,3], [8,7,3], [8,8,2], [9,8,3],
+  [10,8,1]
 ].flatMap(([cols,rows,count])=>Array.from({length:count},()=>({cols,rows,kinds:cols*rows/2})))
   .map((spec,i)=>({level:i+1,...spec}))
 

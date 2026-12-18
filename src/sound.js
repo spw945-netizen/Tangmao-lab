@@ -61,9 +61,11 @@ export function unlockAudio() {
   unlocked = true
   if (!sound || hidden()) return
   try {
+    const Audio = globalThis.AudioContext || globalThis.webkitAudioContext
+    if (!Audio) return
+    // 移动浏览器要求 AudioContext 在真实用户手势里创建并恢复：
+    // 页面加载时不提前创建；每次手指按下 / 抬起 / 点击都会再尝试一次 resume。
     if (!context) {
-      const Audio = globalThis.AudioContext || globalThis.webkitAudioContext
-      if (!Audio) return
       const ctx = new Audio()
       effectsBus = ctx.createGain()
       musicBus = ctx.createGain()
@@ -71,10 +73,21 @@ export function unlockAudio() {
       effectsBus.connect(ctx.destination)
       musicBus.connect(ctx.destination)
       context = ctx
+      if (typeof ctx.addEventListener === 'function') {
+        ctx.addEventListener('statechange', () => {
+          if (ctx.state === 'running' && sound && !hidden()) mix()
+        })
+      }
       mix()
     }
-    if (context.state === 'suspended' || context.state === 'interrupted') {
-      context.resume()?.catch(() => {})
+    const ctx = context
+    if (ctx.state !== 'running') {
+      const resumed = ctx.resume?.()
+      if (resumed?.then) resumed.then(() => {
+        if (ctx.state === 'running' && sound && !hidden()) mix()
+      }).catch(() => {})
+    } else if (music && !musicTimer && sound && !hidden()) {
+      mix()
     }
   } catch { /* Some browsers disable Web Audio until a later tap. */ }
 }
@@ -296,11 +309,23 @@ export function lines(text){
   if(Array.isArray(text))return text.flatMap(lines)
   return typeof text==='string'&&text.trim()?[text.trim()]:[]
 }
+// 部分中文语音引擎会把题目里的「几」读成一声（jī），统一替换为同音三声字「挤」（jǐ）。
+const speechFixes=[['几','挤']]
+export function speechText(text){
+  let out=String(text??'')
+  for(const [from,to] of speechFixes)out=out.split(from).join(to)
+  return out
+}
 
+// 手机浏览器的中文语音经常不标记 localService（或只在稍后才出现在列表里），
+// 因此优先本地 zh-CN 语音，其次任意中文语音；仍找不到时交给系统按 lang=zh-CN 选择默认语音。
 function localVoice(synth){
-  const voices=synth.getVoices().filter(v=>
-    v.localService===true&&/^(zh|cmn)([-_]|$)/i.test(v.lang))
-  return voices.find(v=>/^(zh|cmn)[-_](cn|hans)([-_]|$)/i.test(v.lang))||voices[0]
+  let voices=[]
+  try{voices=typeof synth.getVoices==='function'?synth.getVoices()||[]:[]}catch{voices=[]}
+  const zh=voices.filter(v=>v&&typeof v.lang==='string'&&/^(zh|cmn)([-_]|$)/i.test(v.lang))
+  const rank=v=>/^(zh|cmn)[-_](cn|hans)([-_]|$)/i.test(v.lang)?0:1
+  const local=zh.filter(v=>v.localService===true).sort((a,b)=>rank(a)-rank(b))
+  return local[0]||zh.slice().sort((a,b)=>rank(a)-rank(b))[0]||null
 }
 
 export function hush(){
@@ -315,25 +340,25 @@ export function hush(){
 
 export async function say(text){
   if(!sound||hidden())return
-  const phrase=lines(text).join(' ')
+  const phrase=speechText(lines(text).join(' '))
   if(!phrase)return
   if(!context||context.state!=='running')unlockAudio()
   if(phrase==='海之歌'){play('seaSong');return}
   hush()
 
-  // Never let the platform choose its default voice: it may be a network service.
-  // Some browsers publish the voice list asynchronously after the first tap.
+  // 优先选设备本地的中文语音；手机浏览器语音列表可能不全或没有 localService 标记，
+  // 此时退而用任意中文语音或系统默认语音（指定 lang=zh-CN），并始终在用户手势内同步 speak()。
   try{
     const synth=globalThis.speechSynthesis,Utterance=globalThis.SpeechSynthesisUtterance
-    if(!synth?.getVoices||!Utterance)return
+    if(!synth?.speak||!Utterance)return
     function attempt(){
-      const voice=localVoice(synth)
-      if(!voice)return false
       stopWaiting?.()
+      const voice=localVoice(synth)
       const utterance=new Utterance(phrase)
-      utterance.voice=voice
-      if(utterance.voice!==voice)return false
-      utterance.lang=voice.lang
+      if(voice){
+        try{utterance.voice=voice}catch{}
+        utterance.lang=voice.lang||'zh-CN'
+      }else utterance.lang='zh-CN'
       utterance.rate=.91
       utterance.volume=.94
       const current={synth,utterance}
@@ -349,22 +374,10 @@ export async function say(text){
       current.timer=setTimeout(()=>{
         if(narration===current)hush()
       },Math.max(9000,phrase.length*700))
+      try{synth.resume?.()}catch{}
       synth.speak(utterance)
       return true
     }
-    if(attempt()||!synth.addEventListener)return
-    const ready=()=>{
-      if(stopWaiting!==cancel||!sound||hidden())return
-      try{attempt()}catch{hush()}
-    }
-    const cancel=()=>{
-      if(stopWaiting!==cancel)return
-      stopWaiting=null
-      clearTimeout(timeout)
-      synth.removeEventListener('voiceschanged',ready)
-    }
-    const timeout=setTimeout(cancel,1400)
-    stopWaiting=cancel
-    synth.addEventListener('voiceschanged',ready)
+    attempt()
   }catch{hush()}
 }

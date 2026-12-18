@@ -26,6 +26,19 @@ button>*{pointer-events:none}
 .status,.controls,nav{display:flex;align-items:center}
 .status{left:var(--left);top:var(--top);gap:calc(var(--hud)*.33)}
 .controls{right:max(var(--left),env(safe-area-inset-right));top:calc(var(--top) + .14 * var(--hud));gap:calc(var(--hud)*.26)}
+/* 时钟放在左上角人物头像正下方：水平居中于头像，与头像底部留出约 0.6 个头像高度的间距。 */
+.sky-clock{position:absolute;z-index:3;left:calc(var(--left) + var(--hud)*.615);top:calc(var(--top) + var(--hud)*1.9);transform:translateX(-50%);width:calc(var(--hud)*1.18);height:calc(var(--hud)*1.18);padding:0;border:3px solid #fffdf2;border-radius:50%;background:linear-gradient(#fffdf0,#ffe8a6);box-shadow:var(--puff);overflow:hidden}
+.sky-clock .clock-svg{width:100%;height:100%;display:block}
+.sky-clock{transition:opacity .28s,transform .28s}
+.sky-clock.covered{opacity:0;transform:translateX(-50%) scale(.7);pointer-events:none}
+.clock-body{fill:#f6c453;stroke:#fffaf0;stroke-width:2}
+.clock-plate{fill:url(#pawClockFace);stroke:#e0a83c;stroke-width:1.4}
+.clock-num{fill:#8a5a22;font-weight:800;font-size:13px;font-family:inherit;text-anchor:middle;dominant-baseline:central}
+.clock-hour{stroke:#6d4426;stroke-width:6;stroke-linecap:round}
+.clock-minute{stroke:#8a5a22;stroke-width:4;stroke-linecap:round}
+.clock-pin{fill:#ef8b3b;stroke:#fff8e2;stroke-width:1.8}
+@media(hover:hover){.sky-clock:hover{transform:translateX(-50%) translateY(-3px)}}
+.sky-clock:active{transform:translateX(-50%) scale(.94)}
 .circle,.profile,.wallet,.dock-item,.route,.balance{border:3px solid #fffdf2;background:linear-gradient(#fffdf0,#fff3d0);box-shadow:var(--puff)}
 .circle{border-radius:50%;width:var(--hud);height:var(--hud);display:grid;place-items:center}
 .circle .icon{width:69%;height:69%}
@@ -153,6 +166,9 @@ input{display:block;font:inherit;font-size:24px;color:var(--brown);background:#f
 .progress .i-gift{margin-left:5px;height:36px;width:36px}
 .sum{display:flex;align-items:center;justify-content:center;gap:clamp(13px,2.8vmin,27px);font:1000 clamp(46px,8vmin,72px)/1 'Trebuchet MS',var(--round);margin:20px 0 15px}
 .sum span{color:#c7682c;font-size:.865em}
+.sum.long{font-size:clamp(28px,4.6vmin,44px);gap:clamp(7px,1.6vmin,15px)}
+.sum.word{display:block;font-size:clamp(20px,3.4vmin,30px);line-height:1.45;text-align:center;margin:16px 0 12px;padding:0 10px;max-width:100%}
+.sum.word>b{font-weight:900}
 .result{color:#139479;min-width:1.26em;border-radius:18px;padding:.09em;text-align:center;background:#d3f4d3;box-shadow:inset 0 3px 0 #b5dfac}
 .countline{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;width:100%;min-height:80px;align-content:center}
 .countline .dot{width:min(10%,46px);border-radius:10px;position:relative;aspect-ratio:1}
@@ -172,10 +188,25 @@ input{display:block;font:inherit;font-size:24px;color:var(--brown);background:#f
 .prompt{color:#987144;font-size:18px;margin:12px 0 11px}
 .num{height:clamp(66px,9.8vmin,87px);font:1000 clamp(35px,6.3vmin,51px)/1 'Trebuchet MS',var(--round);background:linear-gradient(#ffdf59,#ffc437);border-radius:23px;box-shadow:0 6px #d48127,inset 0 4px #ffefa1;color:#743911;text-shadow:0 2px #ffe7a0}
 .num.oops{box-shadow:0 5px #e1c485;background:#f7e6b9;color:#b5996f;animation:shake .31s}
+.num.wide{font-size:clamp(23px,4.4vmin,37px);letter-spacing:-.02em}
+.num.text{height:auto;min-height:clamp(58px,8vmin,74px);font-size:clamp(18px,3.2vmin,28px);line-height:1.25;padding:6px 8px;letter-spacing:0;white-space:normal;word-break:break-word}
+.num.text.wide{font-size:clamp(16px,2.8vmin,24px)}
+.num.long{font-size:clamp(17px,3vmin,27px);letter-spacing:-.03em}
 .earned{gap:6px;font-size:32px}
 .quiz .row{margin:5px 0 9px;min-height:64px;gap:32px}
 .quiz .big{min-width:163px;height:62px}
 .options h3{margin:3px 0 12px;font-size:20px}
+.parent-setting{display:grid;gap:12px;margin:4px 0 20px;padding:14px;border:2px solid #efd9a4;border-radius:22px;background:linear-gradient(#fffef6,#fff8e4);text-align:left}
+.parent-setting-head{display:flex;align-items:center;gap:8px;color:#8a5b20}
+.parent-setting-head b{font-size:19px}
+.parent-setting-head small{margin-left:auto;padding:3px 9px;border-radius:20px;background:#f6e4b8;font-size:13px}
+.parent-setting-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.parent-setting-rows>div{display:grid;gap:3px;padding:10px;border-radius:16px;background:#fffdf2;border:2px solid #f4e6c4}
+.parent-setting-rows span{font-size:14px;color:#8a6d43}
+.parent-setting-rows b{font-size:18px;color:#0b7768}
+.parent-setting-rows small,.parent-setting-more{font-size:13px;line-height:1.45;color:#8a6d43}
+.parent-setting-more{text-align:center}
+.parent-setting>button{justify-self:center}
 .modes{grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:20px}
 .mode,.toggle,.guide button{background:#fffef2;border:2px solid #f7df9f;box-shadow:0 3px #eed49b;padding:12px}
 .mode.chosen{border-color:#24bd97}
@@ -252,6 +283,11 @@ input{display:block;font:inherit;font-size:24px;color:var(--brown);background:#f
   .mini .badge .icon{width:19px;height:19px}
   .num{border-radius:18px}
   .sum{font-size:clamp(28px,10vw,54px);gap:.25em}
+  .sum.long{font-size:clamp(20px,6.4vw,32px);gap:.16em}
+  .sum.word{font-size:clamp(17px,4.6vw,23px);margin:10px 0}
+  .num.wide{font-size:clamp(20px,6.2vw,30px)}
+  .num.text{font-size:clamp(15px,4.4vw,20px);min-height:56px}
+  .num.long{font-size:clamp(14px,4vw,18px)}
   .answers{padding:0;gap:10px}
   .quiz .row{gap:12px}
   .quiz .big{height:56px;min-width:0}
@@ -268,7 +304,12 @@ input{display:block;font:inherit;font-size:24px;color:var(--brown);background:#f
   .panel h2{font-size:20px}.panel header{margin-bottom:4px}
   .panel .circle{width:40px;height:40px}
   .sum{font-size:38px;margin:6px 0}.prompt{font-size:15px;margin:4px}
+  .sum.long{font-size:24px;gap:.14em}
+  .sum.word{font-size:16px;margin:4px 0}
   .num{height:47px;font-size:32px}
+  .num.wide{font-size:23px}
+  .num.text{font-size:15px;height:auto;min-height:44px}
+  .num.long{font-size:14px}
   .countline{min-height:40px}.countline .dot{max-width:28px}.countline.double{max-width:310px}
   .progress .icon{width:20px;height:20px}
   .quiz .row{min-height:38px;margin:3px 0}
@@ -290,16 +331,31 @@ input{display:block;font:inherit;font-size:24px;color:var(--brown);background:#f
 .route .catch .icon{width:36px;height:36px}
 .catch-sum,.catch-result{white-space:nowrap}
 .catch-sum b{font:1000 clamp(26px,5.7vmin,54px)/1.2 'Trebuchet MS',var(--round)}
+.catch-sum b.long{font-size:clamp(20px,4.4vmin,38px);letter-spacing:-.02em}
+/* 文字题提示条按内容宽度居中，不再受 left:50% 挤压成半屏宽（手机上可占满 96vw）。 */
+.catch-sum.word{white-space:normal;left:0;right:0;width:fit-content;max-width:min(96vw,660px);margin-inline:auto;transform:none;text-align:center;line-height:1.3}
+.catch-sum b.word{font-size:clamp(14px,4vmin,24px);line-height:1.3}
+.catch-sum.midword b.word{font-size:clamp(13px,3.6vmin,22px)}
+.catch-sum.longword b.word{font-size:clamp(12px,3.4vmin,21px)}
+.catch-sum.xlong b.word{font-size:clamp(12px,3.2vmin,20px);line-height:1.26}
+.catch-sum b.word .ans{color:#b5541c;white-space:nowrap;font-size:.92em}
 .swimmer{width:clamp(82px,21vmin,192px);height:clamp(103px,27vmin,218px);position:absolute;left:0;top:0;pointer-events:auto}
 .swimmer span{position:absolute;top:66%;height:clamp(56px,9.4vmin,88px);min-width:clamp(65px,10.3vmin,101px);padding:0 12px;display:grid;place-items:center;font:1000 clamp(30px,5.7vmin,48px)/1 'Trebuchet MS',var(--round);background:linear-gradient(#fffffc,#fff4bc);box-shadow:var(--puff);border-radius:50px;border:3px solid white}
+.swimmer.wide span{font-size:clamp(18px,3.8vmin,30px);min-width:clamp(70px,11vmin,115px);max-width:clamp(96px,20vmin,160px);height:auto;min-height:clamp(56px,9.4vmin,88px);padding:4px 8px;line-height:1.15;text-align:center;white-space:normal;word-break:break-word}
 .swimmer.miss span{opacity:.5;background:#9fcccb;color:#225c64;box-shadow:none}
 .catch-result{display:flex;align-items:center;gap:15px;position:absolute;bottom:max(4%,20px);left:50%;transform:translateX(-50%);padding:9px 10px 12px 18px;border-radius:50px;background:#fff9e5;box-shadow:var(--puff);font-size:clamp(18px,3.4vw,27px)}
 @media(max-width:600px){
   .route{gap:7px;padding:5px 9px}
   .route .icon{width:34px;height:34px}
   .catch-sum .i-fish{display:none}
+  .catch-sum.word{max-width:min(96vw,660px);gap:6px;padding:5px 7px}
+  .catch-sum.word .circle{width:34px;height:34px;border-width:2px}
+  .catch-sum.word .circle .icon{width:60%;height:60%}
   .catch-result{gap:7px}
   .floater,.floater.heart{width:38px}
+}
+@media(max-width:380px){
+  .catch-sum.xlong b.word{font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
 .bed.growing .art{width:clamp(65px,11vmin,91px)}
@@ -318,6 +374,7 @@ input{display:block;font:inherit;font-size:24px;color:var(--brown);background:#f
 .activity-ask .portrait{height:clamp(83px,16vmin,127px);margin:0 auto 8px}
 .activity-ask .portrait .icon{width:auto;height:100%;filter:drop-shadow(0 6px 1px #97562328)}
 .activity-ask .greeting{font-size:clamp(18px,3vmin,24px);margin-top:10px}
+.activity-ask .ask-line{margin:-2px 8px 8px;font-size:clamp(14px,2.2vmin,18px);line-height:1.5;color:#6b4b2a}
 .activity-ask .row{margin-bottom:7px}
 .activity-ask button:disabled,.pool-invite button:disabled,.grove-ask button:disabled{filter:saturate(.63)}
 @media(max-height:420px){.activity-ask .portrait{height:62px}.activity-ask .row{margin-top:9px}}

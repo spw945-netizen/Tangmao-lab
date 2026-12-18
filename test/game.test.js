@@ -12,6 +12,7 @@ import {
 const reload = s => validate(JSON.parse(JSON.stringify(s)))
 const hour = 3600000
 const freshDay = () => ({date:today(),count:0,login:0,math:0,games:0,freeHint:true})
+const statusBase = {fishing:0,apple:0,ball:0,fishingLeft:50,ballLeft:50,gems:0,gemsLeft:2}
 
 function rejected(s, action, expected = false) {
   const before = structuredClone(s)
@@ -131,6 +132,9 @@ test('affection is personal, feeding raises fullness and only the player earns X
   assert.equal(s.xp,0)
   feed(s, 'apple')
   assert.equal(s.friends.dog.fullness,100)
+  assert.equal(feed(s, 'corn'), null)
+  assert.equal(s.bag.corn,1)
+  s.friends.dog.fullness=80
   feed(s, 'corn')
   love(s, 3)
   assert.equal(s.xp,20)
@@ -202,12 +206,15 @@ test('the hunger warning, going out and using a skill have distinct thresholds',
   p.fullness=29
   assert.ok(useSkill(s,'dog'))
   assert.ok(hungry(p))
+  assert.equal(p.fullness,9)
   assert.equal(canGoOut(p),false)
+  // 饱食低于 10 后回家休息；喂食到 10 以上后结束休息重新跟随。
+  assert.equal(p.resting,true)
   assert.ok(feed(s,'corn'))
-  assert.ok(canGoOut(p))
+  assert.equal(p.fullness,24)
   assert.ok(hungry(p))
-  assert.ok(feed(s,'apple'))
-  assert.equal(hungry(p),false)
+  assert.equal(p.resting,false)
+  assert.ok(canGoOut(p))
 })
 
 test('old saves initialize missing fullness only and preserve hungry partners across switches',()=>{
@@ -226,7 +233,7 @@ test('old saves initialize missing fullness only and preserve hungry partners ac
   assert.equal(reload(s).friends.cat.fullness,0)
 })
 
-test('each food restores its own value, caps at 100 and can still be shared when full',()=>{
+test('each food restores its own value, caps at 100 and is kept when full',()=>{
   assert.deepEqual(Object.keys(foodFullness).sort(),[...food].sort())
   assert.deepEqual(foodFullness,{
     carrot:15,berry:15,corn:15,fish:25,apple:20,cookie:20,
@@ -246,9 +253,13 @@ test('each food restores its own value, caps at 100 and can still be shared when
     p.fullness=99
     assert.ok(feed(s,item))
     assert.equal(p.fullness,100)
+    rejected(s,()=>feed(s,item),null)
+    assert.equal(s.bag[item],1)
+    assert.equal(p.fed,2)
+    p.fullness=0
     assert.ok(feed(s,item))
-    assert.equal(p.fullness,100)
     assert.equal(s.bag[item],0)
+    assert.equal(p.fullness,foodFullness[item])
     assert.equal(p.fed,3)
     assert.equal(s.xp,30)
     rejected(s,()=>feed(s,item),null)
@@ -275,7 +286,16 @@ test('all six companions spend only their own fullness and can recharge with foo
     assert.equal(canSkill(s,id),false)
     rejected(s,()=>useSkill(s,id))
     assert.equal(s.xp,0)
+    // 饱食降到 10 以下自动回家休息；喂食后离开休息状态。
+    assert.equal(s.friends[id].resting,true)
+    s.bag.corn=1;s.bag.apple=2
     assert.ok(feed(s,'corn'))
+    assert.equal(s.friends[id].fullness,15)
+    assert.equal(s.friends[id].resting,false)
+    rejected(s,()=>useSkill(s,id))
+    assert.ok(feed(s,'apple'))
+    assert.equal(s.friends[id].fullness,35)
+    assert.ok(useSkill(s,id))
     assert.equal(s.friends[id].fullness,15)
     rejected(s,()=>useSkill(s,id))
     assert.ok(feed(s,'apple'))
@@ -329,7 +349,7 @@ test('a round gives one shell and does not automatically spend the puppy’s tre
   assert.equal(s.bag.shell, 2)
   assert.equal(s.bag.clam, 6)
   assert.equal(s.xp,20)
-  assert.equal(s.friends.dog.fullness,80)
+  assert.equal(s.friends.dog.fullness,74)
   assert.equal(s.coins, 20)
   assert.deepEqual(reload(s), s)
 })
@@ -373,29 +393,34 @@ test('the cat excludes one wrong answer including zero without affecting first t
   assert.equal(s.recent[0].ok, true)
 })
 
-test('hints work once on each new question and never select a tried answer or a completed problem', () => {
+test('hints work once on each new question and a wrong answer ends the question', () => {
   const s = newGame()
   s.coins=animals.cat.price
   assert.ok(adopt(s,'cat'))
   const q = question(s)
-  const [first, second] = q.options.filter(n => n !== q.answer)
-  assert.equal(answer(s, q, first), false)
-  assert.equal(hint(s, q), second)
-  assert.deepEqual(q.tried, [first])
-  assert.equal(answer(s, q, second), null)
-  assert.ok(answer(s, q, q.answer))
+  const hidden = hint(s, q)
+  assert.ok(q.options.includes(hidden))
+  assert.notEqual(hidden, q.answer)
+  assert.equal(s.friends.cat.fullness,60)
+  assert.equal(hint(s, q), null)
+  assert.equal(answer(s, q, hidden), null)
+  const first = q.options.find(n => n !== q.answer && n !== hidden)
+  assert.deepEqual(answer(s, q, first), {miss:true,correct:false,coins:0,bonus:false,rewarded:false})
+  assert.equal(q.done, true)
+  assert.equal(answer(s, q, q.answer), null)
   assert.equal(s.first, 0)
   const done = question(s)
   assert.ok(answer(s, done, done.answer))
   assert.equal(hint(s, done), null)
   const next = question(s)
-  const hidden = hint(s, next)
-  assert.ok(next.options.includes(hidden))
-  assert.notEqual(hidden, next.answer)
+  const hiddenNext = hint(s, next)
+  assert.ok(next.options.includes(hiddenNext))
+  assert.notEqual(hiddenNext, next.answer)
   assert.equal(hint(s, next), null)
   assert.equal(s.friends.cat.fullness,40)
   const tried=question(s)
-  for(const n of tried.options)if(n!==tried.answer)assert.equal(answer(s,tried,n),false)
+  const wrong=tried.options.find(n=>n!==tried.answer)
+  assert.equal(answer(s,tried,wrong).miss,true)
   rejected(s,()=>hint(s,tried),null)
 })
 
@@ -493,27 +518,31 @@ test('every toy and outfit can be purchased only once, and outfits cannot be cra
   }
 })
 
-test('wrong answers can be retried without losing progress or collecting twice', () => {
+test('a wrong answer ends the question at once without a reward', () => {
   const s = newGame()
   const q = question(s)
   const mistakes = q.options.filter(n => n !== q.answer)
   assert.deepEqual(q.tried, [])
   assert.equal(q.done, false)
   rejected(s, () => answer(s, q, -1), null)
-  for (const n of mistakes) {
-    rejected(s, () => answer(s, q, n))
+  const wrong = mistakes[0]
+  assert.deepEqual(answer(s, q, wrong), {miss:true,correct:false,coins:0,bonus:false,rewarded:false})
+  assert.equal(q.done, true)
+  assert.deepEqual(q.tried, [wrong])
+  for (const n of [wrong, ...mistakes.slice(1), q.answer]) {
     rejected(s, () => answer(s, q, n), null)
   }
-  assert.deepEqual(q.tried, mistakes)
-  assert.deepEqual(answer(s, q, q.answer), {bonus: false, coins: 5, rewarded: true})
   assert.equal(q.done, true)
   assert.equal(s.first, 0)
   assert.equal(s.total, 1)
-  assert.equal(s.xp,5)
-  assert.equal(s.coins, 5)
+  assert.equal(s.xp, 0)
+  assert.equal(s.coins, 0)
   assert.deepEqual(s.last, {a: q.a, b: q.b, op: q.op})
-  assert.deepEqual(s.recent, [{...s.last, answer: q.answer, ok: false}])
-  rejected(s, () => answer(s, q, q.answer), null)
+  assert.deepEqual(s.recent, [{...s.last, answer: q.answer, ok: false, miss: true}])
+  const next = question(s)
+  assert.deepEqual(answer(s, next, next.answer), {bonus: false, coins: 5, rewarded: true})
+  assert.equal(s.first, 1)
+  assert.equal(s.coins, 5)
   assert.deepEqual(reload(s), s)
 })
 
@@ -538,31 +567,53 @@ test('entering the island grants 50 coins once per local day, independent of the
   assert.equal(s.today, '2028-1-31')
 })
 
+test('picking apples earns at most 15 coins per day', () => {
+  const s = newGame()
+  s.appleDay.coins = 10
+  let q = question(s, 'apple')
+  assert.deepEqual(answer(s, q, q.answer), {coins:5,bonus:false,rewarded:true})
+  q = question(s, 'apple')
+  assert.deepEqual(answer(s, q, q.answer), {coins:0,bonus:false,rewarded:false})
+  assert.equal(s.appleDay.coins,15)
+})
+
 test('the first ten completions earn 50 coins, with yarn on the fifth and tenth', () => {
   let s = newGame()
-  assert.equal(s.level, '50')
+  assert.equal(s.level, '10')
   assert.deepEqual(s.daily, freshDay())
-  assert.deepEqual(dailyStatus(s), {used:0,limit:10,left:10,maximum:50,login:0,math:0,games:0,total:0,freeHint:true})
+  assert.deepEqual(dailyStatus(s), {...statusBase,used:0,limit:10,left:10,maximum:50,login:0,math:0,games:0,total:0,freeHint:true})
   s.level = 'plus'
   const recent = []
   for (let i = 1; i <= 12; i++) {
     const q = question(s)
     assert.equal(q.op, '+')
     assert.ok(q.answer <= 10)
-    if (i === 5) assert.equal(answer(s, q, q.options.find(n => n !== q.answer)), false)
-    const rewarded = i <= 10, bonus = rewarded && i % 5 === 0
-    assert.deepEqual(answer(s, q, q.answer), {bonus, coins: rewarded ? 5 : 0, rewarded})
+    if (i === 5) {
+      const wrong=q.options.find(n => n !== q.answer)
+      // 答错不发金币，但同样消耗一次每日金币奖励次数（已用次数 4 → 5）。
+      assert.deepEqual(answer(s, q, wrong), {miss:true,correct:false,coins:0,bonus:false,rewarded:false})
+      assert.equal(dailyStatus(s).used,5)
+      assert.equal(dailyStatus(s).left,5)
+      recent.unshift({a: q.a, b: q.b, op: q.op, answer: q.answer, ok: false, miss: true})
+      s = reload(s)
+      assert.deepEqual(s.recent, recent.slice(0, 10))
+      continue
+    }
+    const rewarded = i <= 10
+    // 第 5 次作答答错，答对计数为 4；第 6 次作答（i=6）是第 5 个答对的题，奖励毛线。
+    const yarn = rewarded && i === 6
+    assert.deepEqual(answer(s, q, q.answer), {bonus:yarn, coins: rewarded ? 5 : 0, rewarded})
     rejected(s, () => answer(s, q, q.answer), null)
     assert.equal(dailyStatus(s).used,Math.min(i,10))
-    recent.unshift({a: q.a, b: q.b, op: q.op, answer: q.answer, ok: i !== 5})
+    recent.unshift({a: q.a, b: q.b, op: q.op, answer: q.answer, ok: true})
     s = reload(s)
     assert.deepEqual(s.recent, recent.slice(0, 10))
   }
   assert.equal(s.total, 12)
   assert.equal(s.first, 11)
-  assert.equal(s.xp,60)
-  assert.equal(s.coins, 50)
-  assert.equal(s.bag.yarn, 3)
+  assert.equal(s.xp,55)
+  assert.equal(s.coins, 45)
+  assert.equal(s.bag.yarn, 2)
 })
 
 function solve(s) {
@@ -589,7 +640,7 @@ test('changing difficulty and switching pets never starts another reward allowan
   assert.equal(restored.first,10)
   assert.equal(restored.coins,0)
   assert.equal(restored.bag.yarn,2)
-  assert.deepEqual(dailyStatus(restored),{used:5,limit:5,left:0,maximum:50,login:0,math:50,games:0,total:50,freeHint:true})
+  assert.deepEqual(dailyStatus(restored),{...statusBase,used:5,limit:5,left:0,maximum:50,login:0,math:25,games:0,total:25,freeHint:true})
 })
 
 test('practice after the cap keeps statistics and never accelerates crops', t => {
@@ -601,9 +652,9 @@ test('practice after the cap keeps statistics and never accelerates crops', t =>
   assert.ok(garden(s,2,'water'))
   const before = structuredClone(s)
   const q = question(s)
-  assert.equal(answer(s,q,q.options.find(n => n !== q.answer)),false)
-  assert.deepEqual(answer(s,q,q.answer),{coins:0,bonus:false,rewarded:false})
+  assert.deepEqual(answer(s,q,q.options.find(n => n !== q.answer)),{miss:true,correct:false,coins:0,bonus:false,rewarded:false})
   assert.equal(s.recent[0].ok,false)
+  assert.equal(s.recent[0].miss,true)
   assert.equal(s.first,10)
   assert.equal(s.total,11)
   assert.equal(q.done,true)
@@ -615,17 +666,18 @@ test('practice after the cap keeps statistics and never accelerates crops', t =>
   assert.deepEqual(reload(s),s)
 })
 
-test('each question limit distributes 50 coins proportionally and awards yarn every five questions', () => {
-  for (const limit of [5, 10, 15]) {
+test('each reward question pays a fixed 5 coins up to 5 times the daily limit and awards yarn every five questions', () => {
+  for (const limit of [5, 10, 15, 20, 30]) {
     const s = newGame()
     s.limit = limit
     for (let n=1; n<=limit; n++) {
       const before = s.coins
       const reward = solve(s)
-      assert.equal(s.coins, Math.floor(50*n/limit))
+      assert.equal(s.coins, 5*n)
       assert.deepEqual(reward,{coins:s.coins-before,bonus:n%5===0,rewarded:true})
       assert.equal(dailyStatus(s).math, s.coins)
     }
+    assert.equal(s.coins, limit*5)
     assert.deepEqual(solve(s), {coins:0,bonus:false,rewarded:false})
     assert.equal(s.bag.yarn, 1+limit/5)
     assert.deepEqual(reload(s), s)
@@ -634,23 +686,23 @@ test('each question limit distributes 50 coins proportionally and awards yarn ev
 
 test('changing the daily limit retains rewards earned earlier in the day', () => {
   let s = newGame()
-  assert.deepEqual(rewardLimits,[5,10,15])
+  assert.deepEqual(rewardLimits,[5,10,15,20,30])
   for (let j = 0; j < 8; j++) solve(s)
   s.limit = 5
   s = reload(s)
-  assert.deepEqual(dailyStatus(s),{used:8,limit:5,left:0,maximum:50,login:0,math:40,games:0,total:40,freeHint:true})
+  assert.deepEqual(dailyStatus(s),{...statusBase,used:8,limit:5,left:0,maximum:50,login:0,math:40,games:0,total:40,freeHint:true})
   assert.equal(solve(s).rewarded,false)
   s.limit = 10
-  assert.deepEqual(dailyStatus(s),{used:8,limit:10,left:2,maximum:50,login:0,math:40,games:0,total:40,freeHint:true})
+  assert.deepEqual(dailyStatus(s),{...statusBase,used:8,limit:10,left:2,maximum:50,login:0,math:40,games:0,total:40,freeHint:true})
   assert.equal(solve(s).coins,5)
   assert.equal(solve(s).coins,5)
   assert.equal(solve(s).rewarded,false)
   s.limit = 15
-  assert.deepEqual(dailyStatus(s),{used:10,limit:15,left:0,maximum:50,login:0,math:50,games:0,total:50,freeHint:true})
-  for (let j = 0; j < 5; j++) solve(s)
+  assert.deepEqual(dailyStatus(s),{...statusBase,used:10,limit:15,left:5,maximum:50,login:0,math:50,games:0,total:50,freeHint:true})
+  for (let j = 0; j < 5; j++) assert.equal(solve(s).coins,5)
   assert.equal(solve(s).rewarded,false)
-  assert.equal(s.coins,50)
-  assert.equal(s.bag.yarn,3)
+  assert.equal(s.coins,75)
+  assert.equal(s.bag.yarn,4)
   assert.deepEqual(reload(s),s)
 })
 
@@ -665,11 +717,12 @@ test('switching limits midway never exceeds or loses any of the remaining coin a
       for (let j=n; j<to; j++) {
         const before = s.coins
         const result = solve(s)
-        assert.equal(result.coins, s.coins-before)
-        assert.equal(result.rewarded, result.coins>0)
-        assert.ok(s.coins<=50)
+        assert.equal(result.coins, 5)
+        assert.equal(s.coins-before, 5)
+        assert.equal(result.rewarded, true)
+        assert.ok(s.coins<=to*5)
       }
-      assert.equal(s.coins,50)
+      assert.equal(s.coins,to*5)
       assert.equal(dailyStatus(s).left,0)
       assert.deepEqual(reload(s),s)
     }
@@ -688,15 +741,15 @@ test('local midnight resets the allowance and bonus position without a reload', 
   const pending = question(s)
   clock += 1000
   assert.equal(today(),'2028-2-29')
-  assert.deepEqual(answer(s,pending,pending.answer),{coins:10,bonus:false,rewarded:true})
-  assert.deepEqual(s.daily,{...freshDay(),count:1,math:10})
+  assert.deepEqual(answer(s,pending,pending.answer),{coins:5,bonus:false,rewarded:true})
+  assert.deepEqual(s.daily,{...freshDay(),count:1,math:5})
   assert.equal(s.today,'2028-2-28', 'gift history stays separate')
-  for (let j=0; j<3; j++) assert.equal(solve(s).coins,10)
+  for (let j=0; j<3; j++) assert.equal(solve(s).coins,5)
   assert.equal(solve(s).bonus,true)
   assert.equal(s.total,12)
-  assert.equal(s.coins,100)
+  assert.equal(s.coins,50)
   clock += 24*60*60*1000
-  assert.deepEqual(dailyStatus(reload(s)),{used:0,limit:5,left:5,maximum:50,login:0,math:0,games:0,total:0,freeHint:true})
+  assert.deepEqual(dailyStatus(reload(s)),{...statusBase,used:0,limit:5,left:5,maximum:50,login:0,math:0,games:0,total:0,freeHint:true})
 })
 
 test('older saves gain a fresh allowance and retain all unrelated progress', () => {
@@ -723,7 +776,7 @@ test('legacy daily counters retain the wallet and credit prior 3 and 5 coin paym
     assert.deepEqual(reload(restored),restored)
     assert.equal(login(restored),50)
     for (let i=0;i<16;i++) solve(restored)
-    assert.equal(restored.coins,1234+50+50-math)
+    assert.equal(restored.coins,1234+50+5*(15-count))
   }
 })
 
@@ -750,13 +803,13 @@ test('invalid reward settings and malformed daily counters are rejected on impor
   for (const date of [0,'','2026-13-1','2026-2-29','2026-4-31','2026-11-0','1/1/2026']) {
     assert.throws(()=>validate({...s,daily:{date,count:0}}))
   }
-  for (const count of [-1,2.5,'3',null,16,NaN,Infinity]) {
+  for (const count of [-1,2.5,'3',null,31,NaN,Infinity]) {
     assert.throws(()=>validate({...s,total:20,daily:{date:today(),count}}))
   }
   for (const [key,values] of Object.entries({
     login:[-1,1,25,51,true,'50',null,undefined],
     games:[-10,1,45,60,'10',null,undefined],
-    math:[-1,0,1.5,51,'5',null,undefined]
+    math:[-1,1.5,6,51,'5',null,undefined]
   })) {
     for (const value of values) {
       const daily={...freshDay(),count:1,math:5,[key]:value}
@@ -955,6 +1008,10 @@ test('every dish uses ingredients on start, finishes once and adds four affectio
     s = reload(s)
     assert.deepEqual(feed(s, item), {amount: 4, prize: false})
     assert.equal(s.bag[item], 1)
+    assert.equal(s.friends.cat.fullness, 100)
+    rejected(s, () => feed(s, item), null)
+    assert.equal(s.bag[item], 1)
+    s.friends.cat.fullness = 99
     assert.deepEqual(feed(s, item), {amount: 4, prize: true})
     assert.equal(s.bag[item], 0)
     rejected(s, () => feed(s, item), null)
@@ -1035,8 +1092,9 @@ test('ordinary quiz and fishing answers leave all crop timers untouched', t => {
   for (const [i, kind] of crops.entries()) assert.ok(garden(s, i, kind))
   for (const i of [0, 2]) assert.ok(garden(s, i, 'water'))
   const q = question(s)
-  rejected(s, () => answer(s, q, q.options.find(n => n !== q.answer)))
-  assert.ok(answer(s, q, q.answer))
+  assert.equal(answer(s, q, q.options.find(n => n !== q.answer)).miss, true)
+  const next = question(s)
+  assert.ok(answer(s, next, next.answer))
   for (let n=0;n<12;n++) solve(s)
   assert.deepEqual(s.plots.map(p => p.end), [now+2*hour, 0, now+2*hour])
   for (const i of [0,1,2]) rejected(s, () => garden(s, i, 'pick'))
@@ -1098,7 +1156,8 @@ test('one correct garden answer saves exactly an hour on one plot and records th
 })
 
 test('dry, empty, ripe, replaced and already accelerated plots reject stale garden questions', t => {
-  let now=Date.now()
+  // 固定到当天中午，避免 +1 小时断言在临近午夜运行时跨天触发日期重置。
+  let now=(()=>{const d=new Date();d.setHours(12,0,0,0);return d.getTime()})()
   t.mock.method(Date,'now',()=>now)
   const s=newGame()
   for (const i of [null,'0',-1,0,1,2,2.5,3]) rejected(s,()=>cropQuestion(s,i),null)
@@ -1204,7 +1263,9 @@ test('old map history and inventory survive the switch to daily apples and wood'
   assert.deepEqual(reload(s),s)
 })
 
-test('apple and wood each have three daily pickups shared by all pets, with no level bonus', () => {
+test('apple and wood each have three daily pickups shared by all pets, with no level bonus', t => {
+  const now = Date.now()
+  t.mock.method(Date,'now',()=>now)
   let s = newGame()
   s.xp=3000
   s.coins = animals.cat.price

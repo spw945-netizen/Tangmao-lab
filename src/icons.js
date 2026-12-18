@@ -245,6 +245,33 @@ Object.assign(artwork, {
     dot(31,32,6,'352534')+dot(29,30,2,'ffffff')+e(43,43,7,4,'ff9760')+
     p('M41 72C35 59 57 65 76 58Q78 77 57 79Q43 81 41 72Z','sunshine','e38721',3)+
     gleam('M23 23Q27 17 36 17',5),
+  // 红白泳圈：与泳池默认漂浮的红白救生圈同款——倾斜俯视的圆环，红白 8 段相间、中间透出池水。
+  ring: rot(-12,
+    e(50,52,30,14.5,'sky','276a86',3)+
+    '<ellipse cx="50" cy="52" rx="39" ry="23" fill="none" stroke="#8f2d28" stroke-width="22"/>'+
+    '<ellipse cx="50" cy="52" rx="39" ry="23" fill="none" stroke="#ff5548" stroke-width="17" pathLength="8" stroke-dasharray="1 1"/>'+
+    '<ellipse cx="50" cy="52" rx="39" ry="23" fill="none" stroke="#fff5da" stroke-width="17" pathLength="8" stroke-dasharray="1 1" stroke-dashoffset="1"/>'+
+    '<ellipse cx="50" cy="52" rx="39" ry="23" fill="none" stroke="#ffb3a4" stroke-width="3" pathLength="8" stroke-dasharray=".22 .78" stroke-dashoffset="1.04" opacity=".7"/>'+
+    line('M13 44 Q19 34 31 30','fffdf2',3.5)+
+    line('M66 73 Q79 68 87 56','d93b33',3)),
+  // 天鹅泳圈：与泳池默认状态里漂浮的粉色火烈鸟泳圈同款——粉色圆环平浮水面，长颈从圈中探出。
+  swan: e(50,75,44,16,'cdf5ff','2f6f8e',3.5)+
+    line('M20 89 Q26 92 33 92 M68 92 Q76 91 82 88','ffffff',3)+
+    // 平铺在水面的粉色圆环
+    e(50,68,35,18,'-','8a2b4c',16)+
+    e(50,68,35,18,'-','ff5281',11.5)+
+    line('M23 58 Q28 50 40 48','ffc0cf',4)+
+    line('M70 84 Q81 79 86 69','e03d70',4)+
+    p('M12 71 Q13 82 29 88 Q22 80 22 69Z','ff96a6','8a2b4c',3)+
+    p('M88 71 Q87 82 71 88 Q78 80 78 69Z','ff96a6','8a2b4c',3)+
+    // 从圈中升起的长颈与头
+    p('M42 74 C38 58 40 42 50 30 L61 35 C54 44 54 58 60 74Z','ff5281','8a2b4c',3.6)+
+    e(65,27,15,12,'ff5281','8a2b4c',3.6)+
+    e(67,30,8,6,'fff1dd')+e(60,32,4,2.6,'ff8fa8')+
+    dot(70,25,2.8,'261c1f')+dot(69.2,24.2,1,'ffffff')+
+    e(78,27,4,3.5,'fff1dd','8a2b4c',2.2)+
+    p('M80 24 Q88 22 92 28 Q92 34 85 35 Q80 33 80 24Z','2f2330','1c1420',2.6)+
+    gleam('M42 43 Q44 35 50 31',3.5),
   frisbee: rot(-21,
     e(50,53,46,25,'red','ad392e',4)+e(50,45,45,24,'red','bd4433',3)+
     e(50,45,34,17,'gold','fff0ac',4)+e(50,45,27,14,'sky','2476a8',3)+

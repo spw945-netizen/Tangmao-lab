@@ -28,9 +28,10 @@ import {buildGlade} from './mushroomGlade.js'
 import {buildForest} from './forest.js'
 import {buildBeach} from './beach.js'
 import {buildPool} from './pool.js'
-import {places,mathChest,pathTo,walkable,region} from './journey.js'
+import {places,mathChest,pathTo,walkable,region,treeSites} from './journey.js'
 import {makeHome} from './home.js'
 import {makeIntro} from './intro.js'
+import {clampSea,seaLapStep,clampPool,inPool,landingPoint,makeSwim,swimClick,swimStep,resolveAsk} from './seaPlay.js'
 const clamp=T.MathUtils.clamp
 const deg=.634
 const targets=[
@@ -43,7 +44,10 @@ const targets=[
   ['fishing',-11,.16,6.54,1.49,1.57],['fishing',-7.851,.44,6.94,1.27,1.12],
   ['captain',captainSite[0],1.2,captainSite[1],1.01,1.29],
   ['captain',shipSite[0],1.70,shipSite[1],3.05,2.45],
-  ['mist',-28,1.57,-16.32,.61,.68],['mist',-31.4,.55,-14.95,2.24,2.62]
+  ['mist',-28,1.57,-16.32,.61,.68],['mist',-31.4,.55,-14.95,2.24,2.62],
+  // 树身本身也可点：不必等走到跟前、浮出“3 / 3”小按钮才能摘。
+  ['gather:apple',treeSites.apple.tree[0],treeSites.apple.y,treeSites.apple.tree[1],treeSites.apple.w,treeSites.apple.h],
+  ['gather:wood',treeSites.wood.tree[0],treeSites.wood.y,treeSites.wood.tree[1],treeSites.wood.w,treeSites.wood.h]
 ]
 function lights(scene,shadow){
   const sky=new T.HemisphereLight(0xfffbf5,0xffdfc3,1.516)
@@ -183,6 +187,423 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
       shadowGirl.visible=shadowDog.visible=ring.visible=false
     }
   }
+  // ---- 小帆船出海：码头旁的小船，点击海面航行 ----
+  let boating=null
+  // 海上钓鱼：船停在当前海面，人物与宠物并排坐在船上钓鱼。
+  let boatFishingMode=false,boatCatchIndex=-1,boatEscaped=false,boatSchoolCount=3,boatSplashAt=0
+  const boatSchool=[]
+  // heading 为世界角度：船头朝 (cos heading, sin heading)，船体模型绕 Y 旋转 -heading。
+  const boatHome={x:-7.851,z:6.93,heading:.307}
+  // 航行水波纹：只在船尾生成、扩散、淡出，静止或靠岸时不显示。
+  const boatWake=[]
+  for(let i=0;i<7;i++){
+    const ripple=mesh(scene,new T.RingGeometry(.86,1,32),
+      new T.MeshBasicMaterial({color:0xe9ffff,transparent:true,opacity:.5,depthWrite:false}))
+    ripple.rotation.x=-Math.PI/2
+    ripple.visible=false
+    boatWake.push(ripple)
+  }
+  function wakeFrame(ship,heading,speed){
+    const active=!!boating&&speed>0
+    const fx=Math.cos(heading),fz=Math.sin(heading)
+    for(let i=0;i<boatWake.length;i++){
+      const ripple=boatWake[i]
+      if(!active){ripple.visible=false;continue}
+      const age=(elapsed*.78+i/boatWake.length)%1
+      // 船尾：从船体中心沿船头反方向后退，再沿右向量左右交错散开。
+      const back=1.02+age*1.72,side=(i%2?1:-1)*(.14+age*.46)
+      ripple.position.set(ship.position.x-fx*back-fz*side,-.286,ship.position.z-fz*back+fx*side)
+      const r=.3+age*1.18
+      ripple.scale.set(r,r*.62,1)
+      ripple.material.opacity=.46-.42*age
+      ripple.visible=true
+    }
+  }
+  function setBoating(active){
+    if(active&&!boating){
+      stopTrick();move=null;wishing=null
+      boating={...boatHome,target:null,moving:false}
+      shadowGirl.visible=shadowDog.visible=ring.visible=false
+      // 船略放大作为主体，两位乘客缩小坐进船舱，比例接近参考画面。
+      harbor.boat.scale.setScalar(1.18)
+      gulls?.setNight?.(night)
+    }else if(!active&&boating){
+      boating=null
+      boatFishingMode=false;boatCatchIndex=-1;boatEscaped=false
+      boatSchool.forEach(({fish,ripple,shadow})=>{fish.visible=ripple.visible=shadow.visible=false})
+      updateRod(elapsed,false)
+      harbor.boat.scale.setScalar(1)
+      for(const ripple of boatWake)ripple.visible=false
+      const [x,z]=places.harbor.land
+      for(const [model,off,k] of [[girl,0,1.147],[pet,1.58,1.38]]){
+        model.position.set(x+off,floorAt(x+off,z),z)
+        model.rotation.set(0,.08,0);model.scale.setScalar(k)
+      }
+      shadowGirl.visible=shadowDog.visible=true
+    }
+  }
+  function boatTo(x,z){
+    if(!boating||boatFishingMode)return
+    const at=clampSea(x,z)
+    if(at)boating.target=at
+  }
+  // 海上钓鱼开关：enabled 时在当前船位显示鱼群与两根鱼竿，退出后船留在原处。
+  function setBoatFishing(enabled,index=-1,miss=false,count=3){
+    boatCatchIndex=index;boatEscaped=!!miss;boatSplashAt=elapsed
+    boatSchoolCount=Math.max(1,Math.min(3,Number.isInteger(count)?count:3))
+    if(enabled&&!boating)setBoating(true)
+    if(!enabled&&boatFishingMode)updateRod(elapsed,false)
+    boatFishingMode=!!enabled
+    if(enabled&&boating){boating.target=null;boating.moving=false}
+    if(boatFishingMode&&!boatSchool.length){
+      for(let k=0;k<3;k++){
+        const fish=createFish(k)
+        const ripple=mesh(scene,new T.RingGeometry(.89,1,48),new T.MeshBasicMaterial({transparent:true,opacity:.72,color:0xc9ffff}))
+        ripple.rotation.x=-Math.PI/2
+        const shadow=contact(scene,1.62,.87,.32)
+        scene.add(fish)
+        boatSchool.push({fish,ripple,shadow})
+      }
+    }
+    boatSchool.forEach(({fish,ripple,shadow},j)=>{
+      fish.visible=ripple.visible=shadow.visible=boatFishingMode&&j<boatSchoolCount
+    })
+  }
+  function boatFishSwim(){
+    const ship=harbor.boat,scale=Math.min(1.35,ww/8.2)
+    const phase=clamp((elapsed-boatSplashAt)/1.3,0,1)
+    const bx=ship.position.x,bz=ship.position.z
+    const points=boatSchool.map(({fish,ripple,shadow},j)=>{
+      const t=elapsed*1.63+j*1.8
+      const spread=(j-(boatSchoolCount-1)/2)*Math.min(1.55,ww*.14)
+      let x=bx+spread+Math.sin(t*.68)*scale*.22
+      let z=bz+2.35+(j===1?.22:.1)*hh/sin+.2*Math.cos(t)
+      const chosen=boatCatchIndex===j,escape=chosen&&boatEscaped
+      const pull=chosen&&!escape?T.MathUtils.smootherstep(phase,.12,.94):0
+      const jump=chosen?Math.sin(phase*Math.PI):0
+      let y=-.072+.066*Math.sin(t*2)
+      if(escape){
+        x+=(j===0?-1:1)*ww*.55*phase*phase
+        z+=1.4*phase
+        y+=.38*jump
+      }else if(chosen){
+        x+=(girl.position.x-1.7-x)*pull
+        z+=(girl.position.z+1.2-z)*pull
+        y+=(.85-y)*pull+.6*jump
+      }
+      fish.visible=ripple.visible=shadow.visible=(!escape||phase<1)&&j<boatSchoolCount
+      fish.position.set(x,y,z)
+      fish.scale.setScalar(scale*(1-.34*pull))
+      fish.userData.update(elapsed)
+      fish.rotation.y=escape?(j===0?Math.PI:0):(j===2?Math.PI:0)+Math.sin(t)*.17
+      fish.rotation.z=.08*Math.sin(t*2)+jump*.28+(j===2?-.72:.72)*pull
+      shadow.position.set(x,-.288,z)
+      ripple.position.set(x,-.284,z)
+      const radius=scale*(.67+.15*(1+Math.sin(t*2)))
+      ripple.scale.set(radius,radius*.65,1)
+      ripple.material.opacity=(.51-.33*Math.sin(t*2))*(1-pull)
+      return project(x,-.065,z)
+    })
+    const chosen=boatSchool[boatCatchIndex]?.fish
+    // 海上钓鱼只保留人物的鱼竿。
+    updateRod(elapsed,true,chosen?chosen.position:null,phase,boatEscaped)
+    return points
+  }
+
+  // ---- 泳池游泳模式 ----
+  let swimPlay=null,swanFloat=null,palFloat=null,swimHandlers=null,ballShadow=null,ballParty=null
+  const swimWake=[]
+  function buildFloats(){
+    if(swanFloat)return
+    // 球飞起时水面上的落影：影子与球的间距直观体现高度。
+    ballShadow=contact(pool.area,1.35,1.05,.26)
+    ballShadow.position.y=.126
+    ballShadow.visible=false
+    // 人物用的火烈鸟泳圈：与泳池默认漂浮的火烈鸟同款（粉色圆环 + 长颈头 + 侧翼）。
+    swanFloat=group(scene)
+    const rose=0xff5281,pink=0xff7d83,ivory=0xfff5da,ink=0x2f2330,shell=0xff96a6
+    const ringMesh=mesh(swanFloat,new T.TorusGeometry(.654,.235,10,30),rose)
+    ringMesh.rotation.x=Math.PI/2
+    const neckCurve=new T.CatmullRomCurve3(
+      [[0,.055,.653],[0,.379,.765],[0,.718,.544],[0,1.086,.556],[0,1.206,.779]]
+        .map(v=>new T.Vector3(...v)))
+    mesh(swanFloat,new T.TubeGeometry(neckCurve,19,.166,5),pink)
+    const blob=(c,x,y,z,sx,sy,sz,rx=0)=>{
+      const m=mesh(swanFloat,new T.SphereGeometry(1,12,10),c,x,y,z)
+      m.scale.set(sx,sy,sz);m.rotation.x=rx;return m
+    }
+    blob(pink,0,1.208,.777,.296,.294,.329)
+    blob(ivory,0,1.153,1.021,.205,.159,.253)
+    blob(ink,0,1.031,1.208,.151,.113,.193,.639)
+    for(const side of [-1,1]){
+      blob(ink,side*.193,1.274,.983,.061,.073,.047)
+      blob(ivory,side*.184,1.305,1.017,.019,.024,.02)
+      blob(0xff395d,side*.234,1.18,.942,.044,.035,.067)
+      blob(shell,side*.714,.143,-.079,.206,.184,.432,.292)
+      blob(0xffbba6,side*.743,.226,-.054,.157,.108,.295,.208)
+      blob(pink,side*.086,.193,-.678,.137,.117,.322,.787)
+    }
+    palFloat=group(scene)
+    for(let i=0;i<8;i++){
+      const seg=mesh(palFloat,new T.TorusGeometry(.5,.17,8,5,Math.PI/4),i%2?0xfff4ea:0xe8453c)
+      seg.rotation.z=i*Math.PI/4
+    }
+    palFloat.rotation.x=Math.PI/2
+    // 游泳水波纹：每个人物/宠物各三圈，圈较细、扩散自然，只在移动时显示。
+    for(let i=0;i<6;i++){
+      const ripple=mesh(scene,new T.RingGeometry(.82,1,28),
+        new T.MeshBasicMaterial({color:0xf2ffff,transparent:true,opacity:.5,depthWrite:false}))
+      ripple.rotation.x=-Math.PI/2
+      ripple.visible=false
+      ripple.userData.owner=i<3?'girl':'pet'
+      ripple.userData.phase=(i%3)/3
+      swimWake.push(ripple)
+    }
+    swanFloat.visible=palFloat.visible=false
+  }
+  const swimWorld=(p,y=0)=>({x:pool.bounds.ox+p.x,y,z:pool.bounds.oz+p.z})
+  function emitSwim(type,data){swimHandlers?.[type]?.(data)}
+  function handleSwimEvents(events){
+    for(const ev of events||[]){
+      if(ev.type==='hit')emitSwim('hit',ev.count)
+      else if(ev.type==='ask')emitSwim('ask',ev.count)
+      else if(ev.type==='fail')emitSwim('fail',ev.count)
+    }
+  }
+  function setSwim(active,handlers=null){
+    buildFloats()
+    if(active){
+      swimPlay=makeSwim();swimHandlers=handlers;ballParty=null
+      move=null;stopTrick();wishing=null
+      shadowGirl.visible=shadowDog.visible=ring.visible=false
+      const g=swimWorld(swimPlay.girl),pt=swimWorld(swimPlay.pet)
+      // 缩小人物与宠物，腿部沉入水面之下；上岸时恢复原始比例。
+      girl.scale.setScalar(.78);pet.scale.setScalar(.92)
+      girl.position.set(g.x,-.42,g.z);pet.position.set(pt.x,-.4,pt.z)
+      girl.rotation.set(0,swimPlay.girlFace,0);pet.rotation.set(0,swimPlay.petFace,0)
+      swanFloat.scale.setScalar(.72);palFloat.scale.setScalar(.82)
+      swanFloat.rotation.set(0,0,0)
+      // 宠物泳圈平铺在水面上：整体绕 X 轴放平后再随宠物移动，不能重置为竖直。
+      // 宠物泳圈与宠物一起显示：在家休息（未跟随）时不显示泳圈。
+      palFloat.rotation.set(Math.PI/2,0,0)
+      swanFloat.visible=palFloat.visible=accompanies
+      tube.visible=false
+      // 独立游泳场景：接近俯视，泳池完整放大居中作为画面主元素。
+      sin=Math.sin(1.1);cos=Math.cos(1.1)
+      // 关闭普通模式的玩具、阴影与光圈，只保留击球游戏用的球。
+      pool(elapsed,true,dark)
+      pool.toys.ball.visible=true
+      for(const ripple of swimWake)ripple.visible=false
+      if(ballShadow)ballShadow.visible=false
+    }else{
+      swimPlay=null;swimHandlers=null;ballParty=null
+      swanFloat.visible=palFloat.visible=false
+      for(const ripple of swimWake)ripple.visible=false
+      if(ballShadow)ballShadow.visible=false
+      sin=Math.sin(deg);cos=Math.cos(deg)
+      pool(elapsed,false,dark)
+      const [x,z]=places.pool.land
+      for(const [model,off,k] of [[girl,0,1.147],[pet,1.58,1.38]]){
+        model.position.set(x+off,floorAt(x+off,z),z)
+        model.rotation.set(0,.08,0);model.scale.setScalar(k)
+      }
+      shadowGirl.visible=shadowDog.visible=true
+      riding=null
+    }
+  }
+  let riding=null
+  // 点击静止球先经 beforeBall 钩子弹宝石提示；确认后再真正开始击球。
+  function beginSwimBall(){
+    if(!swimPlay)return false
+    const ball=swimPlay.ball
+    const res=swimClick(swimPlay,ball.x,ball.z,'ball')
+    if(!res.started)return false
+    handleSwimEvents(res.events)
+    emitSwim('mode','ball')
+    return true
+  }
+  // 鼠标在海面点击 → 船航行到该点；泳池内点击 → 移动人物 / 点击静止球开球。
+  function seaClick(x,y){
+    if(boating){
+      const [a,b]=toFloor(x,y)
+      boatTo(a,b)
+      return true
+    }
+    if(swimPlay){
+      pickRay.setFromCamera({x:2*x/W-1,y:1-2*y/H},camera)
+      const toy=pool.hitToy(pickRay)
+      const [a,b]=toFloor(x,y)
+      const p={x:a-pool.bounds.ox,z:b-pool.bounds.oz}
+      const ball=swimPlay.ball
+      const resting=!ball.active||ball.rest
+      const [bu,bv]=project(pool.bounds.ox+ball.x,Math.max(.2,ball.y+.16),pool.bounds.oz+ball.z)
+      const ballScreenHit=resting&&Math.abs(bu-x)<46&&Math.abs(bv-y)<46
+      if(toy==='ball'||ballScreenHit){
+        if(swimHandlers?.beforeBall?.()===false)return true
+        beginSwimBall()
+        return true
+      }
+      // 只有点击泳池内水面才能移动人物；池外及隐藏玩具不响应。
+      if(inPool(p.x,p.z,.35))swimClick(swimPlay,p.x,p.z,'water')
+      return true
+    }
+    return false
+  }
+  // 快问快答答题结果：ok=true 人物自动游向落点击球；false 失败退出击球模式。
+  function swimAnswer(ok){
+    if(!swimPlay)return []
+    const events=resolveAsk(swimPlay,!!ok)
+    if(events.length)handleSwimEvents(events)
+    return events
+  }
+  // 破纪录庆祝：宠物在原地把球顶三下。
+  function ballCelebrate(){
+    if(!swimPlay)return
+    ballParty={time:elapsed,x:swimPlay.pet.x,z:swimPlay.pet.z}
+  }
+  // 每帧推进小帆船：船头转向点击方向，人物与宠物固定在船正中，航行时船尾出现水波纹。
+  function boatingFrame(dt){
+    let moved=0
+    if(boatFishingMode)boating.target=null
+    if(boating.target){
+      const dx=boating.target.x-boating.x,dz=boating.target.z-boating.z,d=Math.hypot(dx,dz)
+      if(d>1e-4){
+        let want=Math.atan2(dz,dx)
+        if(d>.22){
+          const step=Math.min(d,3.3*dt)
+          const px=boating.x,pz=boating.z
+          let at=clampSea(px+dx/d*step,pz+dz/d*step)
+          let mx=at?at.x-px:0,mz=at?at.z-pz:0,m=Math.hypot(mx,mz)
+          if(m<step*.3){
+            // 直线被海岸挡住：贴着海岸切线绕行，仍然可以环岛一圈。
+            at=seaLapStep(px,pz,boating.target.x,boating.target.z,step)
+            mx=at?at.x-px:0;mz=at?at.z-pz:0;m=Math.hypot(mx,mz)
+          }
+          if(at&&m>1e-4){
+            boating.x=at.x;boating.z=at.z;moved=m
+            want=Math.atan2(mz,mx)
+            boating.stall=0
+          }else{
+            boating.stall=(boating.stall||0)+dt
+          }
+          if((boating.stall||0)>.28){boating.target=null;boating.stall=0}
+        }
+        const diff=Math.atan2(Math.sin(want-boating.heading),Math.cos(want-boating.heading))
+        boating.heading+=diff*Math.min(1,dt*6)
+        if(d<=.22&&Math.abs(diff)<.05)boating.target=null
+      }else boating.target=null
+    }
+    boating.moving=moved>1e-4
+    harbor(elapsed,fishing,bridgeOpen,dark,{x:boating.x,z:boating.z,heading:boating.heading})
+    const ship=harbor.boat
+    const sinH=Math.sin(boating.heading),cosH=Math.cos(boating.heading)
+    const rider=(model,ox,oz,k,y)=>{
+      // 与船体使用同一局部→世界变换，固定在船正中；脸始终朝镜头正面。
+      model.position.set(
+        ship.position.x+ox*cosH-oz*sinH,
+        ship.position.y+y,
+        ship.position.z+ox*sinH+oz*cosH
+      )
+      model.scale.setScalar(k)
+      model.rotation.set(0,0,0)
+      model.userData.update(elapsed,false,elapsed<happyUntil)
+    }
+    rider(girl,-.24,0,.78,.28);rider(pet,.24,0,.76,.26)
+    wakeFrame(ship,boating.heading,boatFishingMode?0:boating.moving?1:0)
+    treeFade(dt,sin,cos,null,null)
+    // 海上钓鱼时整体上移人物、宠物和小船，给下方的小鱼答案留出空间。
+    focusX=ship.position.x;focusZ=ship.position.z-2.2+(boatFishingMode?2.05:0)
+    const width=Math.max(12.4,aspect*10.2)
+    if(width!==ww){ww=width;hh=ww/aspect;Object.assign(camera,{left:-ww/2,right:ww/2,top:hh/2,bottom:-hh/2});camera.updateProjectionMatrix()}
+    cameraPose()
+    const fish=boatFishingMode?boatFishSwim():null
+    gulls(elapsed,dt,ship.position,null)
+    fireflies(elapsed,dark,focusX,focusZ)
+    sun.position.set(focusX-6.8,12.5,focusZ+5);sun.target.position.set(focusX,0,focusZ)
+    onMove(project,pet.position,false,elapsed,fish,girl.position,null,null)
+    renderer.render(scene,camera)
+  }
+  function turnAngle(cur,want,dt){
+    const diff=Math.atan2(Math.sin(want-cur),Math.cos(want-cur))
+    return cur+diff*Math.min(1,dt*10)
+  }
+
+  // 每帧推进游泳模式：自由跟随、左右半场击球、奖励与语音。
+  function swimFrame(dt){
+    // 每帧维持「游泳场景」水面：均匀、无普通模式的泳圈/球阴影与光圈。
+    pool(elapsed,true,dark)
+    pool.toys.ball.visible=true
+    const events=swimStep(swimPlay,dt)
+    if(events.length)handleSwimEvents(events)
+    const st=swimPlay,g=st.girl,p=st.pet
+    if(ballParty&&elapsed-ballParty.time>1.55)ballParty=null
+    const party=ballParty
+    const gw=swimWorld(g),pw=swimWorld(party?{x:party.x,z:party.z}:p)
+    const bobY=Math.sin(elapsed*2.4)*.035
+    // 腿部沉在水面（y≈.119）之下，由不透明水面遮住，且不做走路摆动；脸朝移动方向。
+    girl.position.set(gw.x,-.42+bobY,gw.z)
+    girl.rotation.set(0,turnAngle(girl.rotation.y,st.girlFace,dt),0)
+    pet.position.set(pw.x,-.4+Math.sin(elapsed*(party?8:3.1))*(party?.065:.035),pw.z)
+    pet.rotation.set(0,turnAngle(pet.rotation.y,party?0:st.petFace,dt),0)
+    // 玩具挂在 pool.area 下，父节点已经平移到泳池中心，这里必须用局部坐标。
+    const ball=st.ball
+    if(party){
+      // 破纪录庆祝：宠物原地把球顶三下。
+      const age=elapsed-party.time
+      const bounce=Math.abs(Math.sin(age/1.55*Math.PI*3))*.62
+      pool.toys.ball.position.set(party.x,.98+bounce,party.z)
+      pool.toys.ball.rotation.set(age*4,age*6,age*2)
+    }else{
+      pool.toys.ball.position.set(ball.x,Math.max(.16,ball.y+.16),ball.z)
+      pool.toys.ball.rotation.set(ball.x*3,elapsed*1.6,ball.z*3)
+    }
+    // 球起飞后立刻在预测落点显示阴影，提示人物提前游过去准备接球。
+    const land=party?null:ball.active?landingPoint(ball):null
+    ballShadow.visible=!!land
+    if(land){
+      const pulse=1+Math.sin(elapsed*6)*.05
+      ballShadow.position.set(land.x,.126,land.z)
+      ballShadow.scale.set(1.55*pulse,1.2*pulse,1)
+      ballShadow.material.opacity=.32
+    }
+    swanFloat.position.set(gw.x,.17+bobY,gw.z)
+    swanFloat.rotation.y=girl.rotation.y
+    palFloat.position.set(pw.x,.17+Math.sin(elapsed*3.1)*.03,pw.z)
+    palFloat.visible=accompanies
+    pet.visible=accompanies
+    // 游泳水波纹：移动时出现，停止时立即隐藏。
+    const ringAt=(owner,actor,world)=>{
+      const speed=Math.hypot(actor.vx,actor.vz)
+      const show=speed>.12
+      const dirx=speed>.12?actor.vx/speed:0,dirz=speed>.12?actor.vz/speed:0
+      for(const ripple of swimWake){
+        if(ripple.userData.owner!==owner)continue
+        if(!show){ripple.visible=false;continue}
+        const age=(elapsed*1.15+ripple.userData.phase)%1
+        ripple.visible=true
+        // 水纹留在身后随扩散稍微后移，看起来像游动拖出的尾迹。
+        ripple.position.set(world.x-dirx*age*.42,.135,world.z-dirz*age*.42)
+        const r=.34+age*.78
+        ripple.scale.set(r,r*.74,1)
+        ripple.material.opacity=Math.pow(1-age,1.25)*.58*Math.min(1,speed/2.4)
+      }
+    }
+    ringAt('girl',g,gw)
+    if(accompanies)ringAt('pet',p,pw)
+    girl.userData.update(elapsed,false,elapsed<happyUntil)
+    pet.userData.update(elapsed,false,party?true:elapsed<happyUntil)
+    treeFade(dt,sin,cos,null,null)
+    focusX=pool.bounds.ox;focusZ=pool.bounds.oz
+    const width=Math.max(12.6,aspect*10.6)
+    if(width!==ww){ww=width;hh=ww/aspect;Object.assign(camera,{left:-ww/2,right:ww/2,top:hh/2,bottom:-hh/2});camera.updateProjectionMatrix()}
+    cameraPose()
+    gulls(elapsed,dt,girl.position,pet.position)
+    fireflies(elapsed,dark,focusX,focusZ)
+    sun.position.set(focusX-6.8,12.5,focusZ+5);sun.target.position.set(focusX,0,focusZ)
+    onMove(project,pet.position,false,elapsed,null,girl.position,null,null)
+    renderer.render(scene,camera)
+  }
+
   let appleLeft=3,woodLeft=3
   function updateTrees(a,w){appleLeft=a;woodLeft=w}
   let plotsNow=[null,null,null]
@@ -287,11 +708,14 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   let pet,petId,petKey,accompanies=true,move=null,play=null,trick=null,elapsed=0,happyUntil=0,goAt=0
   let W,H,ww,hh,focusX=0,focusZ=-.615,aspect=1,homeWidth
   const updateRod=buildRod(scene,girl)
-  let fishing=false,school=[],catchIndex=-1,splashAt=0,escaped=false
-  function setFishing(enabled,index=-1,miss=false){
+  let fishing=false,school=[],catchIndex=-1,splashAt=0,escaped=false,schoolCount=3
+  function setFishing(enabled,index=-1,miss=false,count=3){
     escaped=miss
     catchIndex=index
     splashAt=elapsed
+    // 题目选项可能只有两个（幼儿园比大小），海面上的鱼必须与选项数一致，
+    // 否则会多出一条没有数字的鱼。
+    schoolCount=Math.max(1,Math.min(3,Number.isInteger(count)?count:3))
     if(fishing===enabled)return
     fishing=enabled
     if(enabled){
@@ -313,14 +737,18 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
       girl.position.set(-11.45,.107,5.46)
       pet.position.set(-10.32,.107,5.41)
     }
-    for(const {fish,ripple,shadow} of school)fish.visible=ripple.visible=shadow.visible=enabled
+    school.forEach(({fish,ripple,shadow},j)=>{
+      fish.visible=ripple.visible=shadow.visible=enabled&&j<schoolCount
+    })
   }
   function swim(){
     const scale=Math.min(1.35,ww/8.2)
     const phase=clamp((elapsed-splashAt)/1.3,0,1)
     const points=school.map(({fish,ripple,shadow},j)=>{
       const t=elapsed*1.63+j*1.8
-      let x=-11+(j-1)*Math.min(3.23,ww*.294)+Math.sin(t*.68)*scale*.246
+      // 按实际鱼的数量居中排开：两条鱼时分布在主角左右两侧。
+      const spread=(j-(schoolCount-1)/2)*Math.min(3.23,ww*.294)
+      let x=-11+spread+Math.sin(t*.68)*scale*.246
       let z=focusZ+(j===1?.231:.167)*hh/sin+.235*Math.cos(t)
       const chosen=catchIndex===j,escape=chosen&&escaped
       const pull=chosen&&!escaped?T.MathUtils.smootherstep(phase,.12,.94):0
@@ -335,7 +763,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
         z+=(girl.position.z+.95-z)*pull
         y+=(1.03-y)*pull+.66*jump
       }
-      fish.visible=ripple.visible=shadow.visible=!escape||phase<1
+      fish.visible=ripple.visible=shadow.visible=(!escape||phase<1)&&j<schoolCount
       fish.position.set(x,y,z)
       fish.scale.setScalar(scale*(1-.36*pull))
       fish.userData.update(elapsed)
@@ -359,6 +787,8 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(!outside&&trick)stopTrick()
     if(pet)pet.visible=accompanies
     tube.visible=swimming&&accompanies
+    // 泳池里宠物泳圈跟随宠物是否参与，宠物回家休息后不再显示在人物身边。
+    if(palFloat&&swimPlay)palFloat.visible=accompanies
     if(petKey===id+outfit)return
     stopTrick()
     petId=id
@@ -433,12 +863,16 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   function project(x,y,z){
     return [( (x-focusX)/ww+.5)*W,(.5+((z-focusZ)*sin-y*cos)/hh)*H]
   }
+  function screenHitPoint(p,x,y,w,h){
+    const [u,v]=project(p.x,p.y,p.z)
+    return Math.abs(u-x)<Math.max(24,w*W/ww)&&Math.abs(v-y)<Math.max(26,h*H/hh)
+  }
   function toFloor(x,y){
     return [(x/W-.5)*ww+focusX,focusZ+(y/H-.5)*hh/sin]
   }
   function projection(){
     const visitWidth=T.MathUtils.lerp(homeWidth,Math.max(6.1,aspect*5.94),wishing?.zoom||0)
-    const width=sailing?Math.max(10,aspect*9):trail.target?Math.max(9.66,aspect*8.3):atlas?Math.max(61,aspect*40):fishing?Math.max(7.92,aspect*7.35):swimming?Math.max(11.86,aspect*9.96):digging?Math.max(11.56,aspect*7.79):visitWidth*(1-.31*(trick?.zoom||0))
+    const width=sailing?Math.max(10,aspect*9):boating?Math.max(12.4,aspect*10.2):swimPlay?Math.max(12.6,aspect*10.6):trail.target?Math.max(9.66,aspect*8.3):atlas?Math.max(61,aspect*40):fishing?Math.max(7.92,aspect*7.35):swimming?Math.max(11.86,aspect*9.96):digging?Math.max(11.56,aspect*7.79):visitWidth*(1-.31*(trick?.zoom||0))
     if(width!==ww){
       ww=width;hh=ww/aspect
       Object.assign(camera,{left:-ww/2,right:ww/2,top:hh/2,bottom:-hh/2})
@@ -458,6 +892,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     ring.position.set(u,floorAt(u,v)+.04,v)
   }
   const pickRay=new T.Raycaster()
+  const ringPoint=new T.Vector3()
   // Harvest and library controls sit above the canvas. Let a visible
   // character receive a tap through a faded tree, without moving its button.
   function actorBehindTree(id,x,y){
@@ -467,8 +902,9 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(pickRay.intersectObject(girl,true).length)return 'girl'
   }
   function input(ev){
-    if(inside||ocean||far||sailing||play||wishing||trail.target||intro||atlas||swimming||digging||fishing)return
     const x=ev.clientX,y=ev.clientY
+    if(boating||swimPlay){seaClick(x,y);return}
+    if(inside||ocean||far||sailing||play||wishing||trail.target||intro||atlas||swimming||digging||fishing)return
     function hit(a,b,c,w,h){
       const [u,v]=project(a,b,c)
       return Math.abs(u-x)<Math.max(24,w*W/ww)&&Math.abs(v-y)<Math.max(26,h*H/hh)
@@ -477,11 +913,26 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(hit(girl.position.x,1.33,girl.position.z,.762,1.086))return onTap('girl')
     // Only the visible soil, plants, water and mushroom characters are active.
     pickRay.setFromCamera({x:2*x/W-1,y:1-2*y/H},camera)
+    // 天鹅泳圈（火烈鸟）与红白泳圈都能进入游泳模式；两者很小且浮动，
+    // 用屏幕命盒兜底，单靠射线容易漏点进泳池入口。
+    for(const obj of [pool.toys?.ring,pool.toys?.bird]){
+      if(!obj)continue
+      obj.getWorldPosition(ringPoint)
+      if(hit(ringPoint.x,ringPoint.y,ringPoint.z,1.05,1.05))return onTap('swimAsk')
+    }
+    const toy=pool.hitToy?.(pickRay)
+    if(toy==='ring'||toy==='bird')return onTap('swimAsk')
+    // 非游泳模式下球没有交互；不要落入泳池入口逻辑。
+    if(toy==='ball')return
     if(pool.hit(pickRay))return onTap('pool')
     if(farm.hit(pickRay))return onTap('field')
     if(night&&harbor.hitLighthouse(pickRay))return onTap('lighthouse',ev)
     if(night&&farm.hitScarecrow(pickRay))return onTap('scarecrow',ev)
     if(glade.hit(pickRay))return onTap('mushrooms')
+    // 码头小船：必须放在通用 targets 之前。
+    // 旧钓鱼命中盒与小船停泊位置完全重叠，若先跑 targets 会永远误判成钓鱼。
+    const bp=harbor.boat.position
+    if(hit(bp.x,bp.y+.55,bp.z,1.5,2.7)||harbor.hitBoat(pickRay))return onTap('boat')
     for(const [id,...args] of targets)if(hit(...args))return onTap(id)
     const [a,b]=toFloor(x,y)
     if(hit(visitor.position.x,visitor.position.y,visitor.position.z,1,.68)||(a> -4.6&&a< -2.5&&b>5.11))return onTap('fishing')
@@ -603,12 +1054,17 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(ocean){ocean.draw(renderer,elapsed,W,H,depth);return}
     if(inside){inside.draw(renderer,elapsed,W,H);return}
     lighting(dt)
-    tracks.update(t*.001,!digging&&!swimming&&!fishing&&!atlas&&!sailing)
+    tracks.update(t*.001,!digging&&!swimming&&!fishing&&!atlas&&!sailing&&!boating&&!swimPlay)
     coast(elapsed)
     if(digging)digging.since+=dt
-    harbor(elapsed,fishing,bridgeOpen,dark);forest(elapsed,woodLeft);glade(elapsed);apple(elapsed,appleLeft);pool(elapsed,swimming,dark);beach(elapsed,digging);farm(plotsNow,elapsed)
+    if(!boating)harbor(elapsed,fishing,bridgeOpen,dark)
+    forest(elapsed,woodLeft);glade(elapsed);apple(elapsed,appleLeft)
+    if(!swimPlay)pool(elapsed,swimming,dark)
+    beach(elapsed,digging);farm(plotsNow,elapsed)
     pirate(elapsed,fishing,night)
     mermaid(elapsed,night)
+    if(boating){boatingFrame(dt);return}
+    if(swimPlay){swimFrame(dt);return}
     if(sailing){
       sailing.update(elapsed)
       if(sailing){
@@ -725,6 +1181,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     setTrail(k){trail.stage(k,elapsed)},
     setAtlas(value){atlas=value},
     setSeaside,
+    setBoating,boatTo,setBoatFishing,setSwim,swimAnswer,startSwimBall:beginSwimBall,ballCelebrate,
     skip(){if(intro){openingTime=performance.now()-intro.duration*1000}},
     enter(){if(intro){intro.dispose();intro=null;last=0}},
     cancelMove(){stopTrick();if(!play)move=null},
