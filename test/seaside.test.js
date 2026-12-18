@@ -64,7 +64,6 @@ test('old saves gain independent, empty seaside games without changing current p
   old.bag.shell=9
   old.taken=['wood']
   old.rounds=3
-  old.limit=5
   solve(old)
   delete old.pool
   delete old.sand
@@ -79,9 +78,9 @@ test('old saves gain independent, empty seaside games without changing current p
   assert.notEqual(newGame().sand.open,sand.open)
 })
 
-test('the original version-1 saves migrate XP, daily limits, difficulty and mini-games together',()=>{
+test('the original version-1 saves migrate XP, daily earnings, difficulty and mini-games together',()=>{
   const old=newGame()
-  for(const key of ['pool','sand','daily','limit','rangeVersion']) delete old[key]
+  for(const key of ['pool','sand','daily','rangeVersion']) delete old[key]
   delete old.xp
   delete old.xpDay
   delete old.friends.dog.fullness
@@ -90,8 +89,7 @@ test('the original version-1 saves migrate XP, daily limits, difficulty and mini
   const s=reload(old)
   assert.equal(s.xp,16)
   assert.equal(s.friends.dog.fullness,80)
-  assert.equal(s.level,'50')
-  assert.equal(s.limit,10)
+  assert.equal(s.level,'g4a')
   assert.deepEqual(s.daily,{date:today(),count:0,login:0,math:0,games:0,freeHint:true})
   assert.deepEqual(s.pool,{cleared:0,board:null})
   assert.equal(s.sand.rounds,0)
@@ -296,26 +294,29 @@ test('wrong matches, unfinished boards, stale frontier references and duplicate 
   assert.deepEqual(reload(s),s)
 })
 
-test('thirty first clears respect the XP cap while affection and yarn continue',()=>{
+test('thirty first clears keep paying XP while affection and yarn continue',()=>{
   let s=newGame()
   for(let level=1;level<=30;level++){
     s.pool.board=createBoard(level,level%2?first:last)
     const beforeYarn=s.bag.yarn, beforeLove=s.friends.dog.affection
     const yarn=(beforeLove%10)+3>=10
     const board=finish(s.pool.board)
-    assert.deepEqual(clearPool(s,board),{coins:level<=5?10:0,xp:level<=10?10:0,yarn})
+    assert.deepEqual(clearPool(s,board),{coins:10,xp:10,yarn})
     assert.equal(s.bag.yarn,beforeYarn+Number(yarn))
     assert.deepEqual(s.pool,{cleared:level,board:null})
     assert.equal(s.friends.dog.played,level)
-    assert.equal(s.xp,Math.min(100,10*level))
+    assert.equal(s.xp,10*level)
     assert.equal(s.friends.dog.affection,beforeLove+3)
     unchanged(s,()=>clearPool(s,board))
     s=reload(s)
   }
-  assert.equal(s.coins,50)
+  assert.equal(s.coins,300)
   assert.equal(s.bag.yarn,10)
   assert.equal(s.daily.count,0)
-  unchanged(s,()=>clearPool(s,finish(createBoard(30))))
+  assert.deepEqual(clearPool(s,finish(createBoard(30))),{coins:10,xp:10,yarn:false})
+  assert.equal(s.coins,310)
+  assert.equal(s.xp,310)
+  assert.deepEqual(reload(s),s)
 })
 
 test('invalid, wrong and already-dug holes never consume progress or pay twice',()=>{
@@ -436,11 +437,10 @@ test('only the active companion gets the seaside play credit',()=>{
   assert.equal(s.friends.cat.affection,30)
 })
 
-test('seaside rewards stay separate from the arithmetic cap before and after it is reached',t=>{
+test('seaside rewards accumulate alongside arithmetic earnings without a daily cap',t=>{
   const now=Date.now()
   t.mock.method(Date,'now',()=>now)
   const s=newGame()
-  s.limit=5
   for(let i=0;i<4;i++) solve(s)
   assert.ok(garden(s,2,'corn'))
   assert.ok(garden(s,2,'water'))
@@ -453,77 +453,56 @@ test('seaside rewards stay separate from the arithmetic cap before and after it 
     assert.equal(s.xp,before.xp+20)
     assert.deepEqual(s.daily,{...before.daily,games:before.daily.games+20})
     assert.equal(s.coins,before.coins+20)
-    for(const key of ['limit','total','first','last','recent','plots','taken','rounds']){
+    for(const key of ['total','first','last','recent','plots','taken','rounds']){
       assert.deepEqual(s[key],before[key],key)
     }
     if(level===1){
-      assert.equal(dailyStatus(s).left,1)
-      assert.deepEqual(solve(s),{coins:10,bonus:true,rewarded:true})
+      assert.equal(dailyStatus(s).used,4)
+      assert.deepEqual(solve(s),{coins:5,bonus:true,rewarded:true})
     }else{
-      assert.equal(dailyStatus(s).left,0)
-      assert.deepEqual(solve(s),{coins:0,bonus:false,rewarded:false})
+      assert.equal(dailyStatus(s).used,5)
+      assert.deepEqual(solve(s),{coins:5,bonus:false,rewarded:true})
     }
     assert.equal(s.plots[2].end,now+7200000)
     unchanged(s,()=>garden(s,2,'pick'),false)
   }
-  assert.equal(s.coins,90)
+  assert.equal(s.coins,70)
 })
 
-test('replays and completed digs share 50 coins, with a combined daily maximum of 150',t=>{
-  let now=new Date(2028,5,30,23,59,59).getTime()
-  t.mock.method(Date,'now',()=>now)
-  let s=newGame()
+test('replays and completed digs keep paying without a daily coin maximum',()=>{
+  const s=newGame()
   assert.equal(login(s),50)
   for(let i=0;i<12;i++)solve(s)
+  assert.equal(s.coins,110)
   s.pool.board=createBoard(1,first)
   assert.equal(clearPool(s,finish(s.pool.board)).coins,10)
   assert.equal(digRound(s).coins,10)
-  assert.equal(clearPool(s,finish(createBoard(1))).coins,10)
-  s=reload(s)
-  assert.equal(login(s),0)
-  assert.equal(clearPool(s,finish(createBoard(1))).coins,10)
-  digPit(s)
-  digPit(s)
-  assert.equal(s.coins,140)
-  assert.equal(digPit(s).coins,10)
-  assert.equal(s.coins,150)
-  const overCap=finish(createBoard(1))
-  unchanged(s,()=>clearPool(s,overCap))
-  assert.equal(s.xp,100)
-  const clams=s.bag.clam
-  assert.equal(digRound(s).coins,0)
-  assert.equal(s.bag.clam,clams+3)
-  assert.equal(s.xp,100)
-  assert.deepEqual(dailyStatus(s),{used:10,limit:10,left:0,maximum:50,login:50,math:50,games:50,total:150,freeHint:true})
-  assert.equal(s.coins,150)
-  s=reload(s)
-  now+=1000
-  unchanged(s,()=>clearPool(s,overCap))
-  assert.deepEqual(clearPool(s,finish(createBoard(1))),{coins:10,xp:10,yarn:false})
-  assert.equal(s.coins,160)
-  assert.deepEqual(dailyStatus(s),{used:0,limit:10,left:10,maximum:50,login:0,math:0,games:10,total:10,freeHint:true})
-  assert.equal(login(s),50)
-  assert.equal(solve(s).coins,5)
-  assert.equal(s.coins,215)
+  for(let i=0;i<7;i++){
+    assert.equal(clearPool(s,finish(createBoard(1,first))).coins,10)
+    assert.equal(digRound(s).coins,10)
+  }
+  assert.equal(s.coins,270)
+  assert.deepEqual(dailyStatus(s),{used:12,login:50,math:60,games:160,total:270,freeHint:true})
   assert.deepEqual(reload(s),s)
 })
 
-test('a replay still grants experience after the game coin limit and clips the final award',()=>{
+test('replays keep paying coins and experience without a daily XP cap',()=>{
   const s=newGame()
   for(let i=0;i<5;i++)digRound(s)
   s.pool.board=createBoard(1,first)
-  assert.deepEqual(clearPool(s,finish(s.pool.board)),{coins:0,xp:10,yarn:false})
+  assert.deepEqual(clearPool(s,finish(s.pool.board)),{coins:10,xp:10,yarn:false})
   for(let i=0;i<7;i++)solve(s)
   assert.equal(s.xp,95)
   const replay=finish(createBoard(1,first))
-  assert.deepEqual(clearPool(s,replay),{coins:0,xp:5,yarn:false})
+  assert.deepEqual(clearPool(s,replay),{coins:10,xp:10,yarn:false})
   unchanged(s,()=>clearPool(s,replay))
-  assert.equal(digRound(s).xp,0)
-  assert.equal(s.xpDay.count,100)
+  assert.equal(digRound(s).xp,10)
+  assert.equal(s.xp,115)
+  assert.equal(s.coins,115)
   assert.deepEqual(reload(s),s)
 })
 
-test('paid hints do not reopen daily reward allowances after all 150 coins are collected',()=>{
+test('paid hints cost coins without resetting or capping daily earnings',()=>{
   const s=newGame()
   login(s)
   for(let j=0;j<10;j++)solve(s)
@@ -536,10 +515,10 @@ test('paid hints do not reopen daily reward allowances after all 150 coins are c
   assert.equal(poolHint(s,board,true).coins,50)
   assert.equal(s.coins,100)
   assert.equal(login(s),0)
-  assert.equal(solve(s).coins,0)
-  assert.equal(clearPool(s,finish(board)).coins,0)
-  assert.equal(s.coins,100)
-  assert.deepEqual(dailyStatus(reload(s)),ledger)
+  assert.equal(solve(s).coins,5)
+  assert.equal(clearPool(s,finish(board)).coins,10)
+  assert.equal(s.coins,115)
+  assert.deepEqual(dailyStatus(reload(s)),{used:11,login:50,math:55,games:60,total:165,freeHint:false})
 })
 
 test('legacy unfinished layouts restart only the current stage, retaining completed levels and the wallet',()=>{

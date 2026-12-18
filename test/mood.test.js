@@ -120,9 +120,9 @@ test('a reusable toy helps the selected resident even at zero mood and zero full
   }
 })
 
-test('toy rewards respect both caps and keep restoring mood after daily XP runs out',()=>{
+test('toy rewards respect the lifetime cap and keep restoring mood after XP runs out',()=>{
   const s=newGame(),p=s.friends.dog,now=Date.now()
-  addXp(s,98)
+  addXp(s,2998)
   p.moodUntil=now+99*point
   s.bag.duck=1
   assert.deepEqual(playWithToy(s,'dog','duck',now),{xp:2,mood:1,prize:false})
@@ -131,7 +131,7 @@ test('toy rewards respect both caps and keep restoring mood after daily XP runs 
   p.moodUntil=0
   assert.deepEqual(playWithToy(s,'dog','duck',now),{xp:0,mood:35,prize:true})
   assert.equal(moodValue(p,now),35)
-  assert.equal(s.xp,100)
+  assert.equal(s.xp,3000)
 })
 
 test('only an owned toy and an available resident can trigger a reward',()=>{

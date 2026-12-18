@@ -1,5 +1,5 @@
 import {normalizeProfile} from './profile.js'
-import {nextQuestion} from './math.js'
+import {nextQuestion,valueOf,operators} from './math.js'
 import {mushroomLevels} from './mushroom.js'
 import {validBoard,validLegacyBoard,linkLevels,isCleared,findPair} from './link.js'
 
@@ -64,8 +64,8 @@ export const cost={
   dogCan:10,catCan:10,bunnyCan:10,foxCan:12,parrotCan:12,penguinCan:12,
   ball:260,duck:280,frisbee:300,scarf:950,flower:975,bow:1000,cape:1025,bee:1050
 }
-export const levels={plus:'10 以内加法','10':'10 以内加减','20':'20 以内加减','50':'50 以内加减','100':'100 以内加减'}
-export const rewardLimits=[5,10,15]
+export const levels={g1a:'一年级上',g1b:'一年级下',g2a:'二年级上',g2b:'二年级下',g3a:'三年级上',g3b:'三年级下',g4a:'四年级上',g4b:'四年级下',g5a:'五年级上',g5b:'五年级下',g6a:'六年级上',g6b:'六年级下'}
+export const levelKeys=Object.keys(levels)
 export const poolHintPrice=50
 export const invitationCost=10
 export const mushroomLimit=2
@@ -76,11 +76,9 @@ export function buyShip(s){
   s.ownsShip=true
   return true
 }
-const defaultLimit=10, dailyCoins=50, gamePrize=10, prayerPrize=20, bonusEvery=5
+const loginPrize=50, answerPrize=5, gamePrize=10, prayerPrize=20, bonusEvery=5
 const hour=60*60*1000, growthTime=2*hour, cropLimit=5
-const fishingLimit=5
 const harvestLimits={apple:3,wood:3}
-export const xpLimit=100
 // Cumulative experience for levels 1–30. The steps grow as the island opens.
 export const xpThresholds=[
   0,10,25,45,70,100,140,185,240,300,
@@ -95,14 +93,12 @@ export function playerRank({xp}){
   return {level,xp,base,next,progress:next===null?1:(xp-base)/(next-base),remaining:next===null?0:next-xp}
 }
 export function xpLeft(s){
-  currentDay(s)
-  return Math.min(xpLimit-s.xpDay.count,maxXp-s.xp)
+  return maxXp-s.xp
 }
 export function addXp(s,n){
   if(!Number.isSafeInteger(n)||n<=0)return 0
   const gained=Math.min(n,xpLeft(s))
   s.xp+=gained
-  s.xpDay.count+=gained
   return gained
 }
 export const skillCost=20
@@ -125,9 +121,9 @@ export function useSkill(s,id,now=Date.now()){
 function member(id){return {name:animals[id].name,affection:25,fullness:80,moodUntil:Date.now()+fullMoodTime,outfit:'none',fed:0,played:0}}
 export function newGame(){
   return {
-    profile:null,version:1,rangeVersion:2,morningAt:0,ownsShip:false,reefStars:0,sound:true,music:true,level:'50',coins:0,
-    xp:0,xpDay:{date:today(),count:0},
-    limit:defaultLimit,daily:newDay(),cropDay:{date:today(),count:0},fishingDay:{date:today(),count:0},
+    profile:null,version:1,rangeVersion:4,morningAt:0,ownsShip:false,reefStars:0,sound:true,music:true,level:'g4a',coins:0,
+    xp:0,
+    daily:newDay(),cropDay:{date:today(),count:0},
     mushroomDay:{date:today(),count:0},harvestToday:newHarvest(),blessing:{date:'',surprise:''},
     pool:{cleared:0,board:null},sand:newSand(),mushroom:newMushroomProgress(),
     active:'dog',residents:['dog'],friends:{dog:member('dog')},
@@ -149,21 +145,35 @@ function validDate(date){
 }
 function validDaily(daily,total){
   if(!daily||typeof daily!=='object'||Array.isArray(daily)||
-    !int(daily.count,Math.max(...rewardLimits))||daily.count>total||
+    !int(daily.count)||daily.count>total||
     !validDate(daily.date))return false
   if(!['login','math','games','freeHint'].some(k=>Object.hasOwn(daily,k)))return true // legacy counter
   if(Object.hasOwn(daily,'freeHint')&&typeof daily.freeHint!=='boolean')return false
-  return (daily.login===0||daily.login===dailyCoins)&&
-    int(daily.games,dailyCoins)&&daily.games%gamePrize===0&&
-    int(daily.math,dailyCoins)&&(daily.count?daily.math>=daily.count:daily.math===0)
+  return (daily.login===0||daily.login===loginPrize)&&
+    int(daily.games)&&daily.games%gamePrize===0&&
+    int(daily.math)&&(daily.count?daily.math>=daily.count:daily.math===0)
 }
 export function validate(state){
   const has=(dict,k)=>typeof k==='string'&&Object.hasOwn(dict,k)
-  const expression=q=>int(q?.a,100)&&int(q?.b,100)&&['+','-'].includes(q.op)&&int(q.op==='+'?q.a+q.b:q.a-q.b,100)
+  // Older saves used the five grade-4 topic keys or the original 10/20/50/100
+  // keys. Move them onto the grade 1–4 semester curriculum.
+  if(state&&state.version===1&&state.rangeVersion!==4){
+    const legacy={plus:'g4a','10':'g4a','20':'g4a','50':'g4a','100':'g4a',big:'g4a',mul:'g4a',div:'g4a',decimal:'g4a',mixed:'g4a'}
+    if(Object.hasOwn(legacy,state.level))state.level=legacy[state.level]
+    state.rangeVersion=4
+  }
+  const number=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1000000&&
+    Math.abs(v*100-Math.round(v*100))<1e-6
+  const expression=q=>!!q&&(typeof q.prompt==='string'
+    ? q.prompt.trim().length>0&&q.prompt.length<=300
+    : operators.includes(q.op)&&number(q.a)&&number(q.b)&&
+      (q.c===undefined||operators.includes(q.op2)&&number(q.c)))
+  const record=q=>typeof q?.prompt==='string'
+    ? expression(q)&&(typeof q.answer==='string'||number(q.answer))&&String(q.answer).trim().length>0
+    : expression(q)&&number(q.answer)&&q.answer===valueOf(q)
   if(!state||state.version!==1||!has(levels,state.level)||!has(animals,state.active)||
     typeof state.sound!=='boolean'||typeof state.music!=='boolean'||typeof state.today!=='string'||
     !['coins','total','first','harvests','rounds'].every(k=>int(state[k]))||
-    (Object.hasOwn(state,'limit')&&!rewardLimits.includes(state.limit))||
     (Object.hasOwn(state,'daily')&&!validDaily(state.daily,state.total))||
     !Array.isArray(state.plots)||state.plots.length!==3||
     !state.plots.every(p=>p===null||(crops.includes(p.kind)&&int(p.end,Date.now()+growthTime)))||
@@ -180,7 +190,7 @@ export function validate(state){
     !state.taken.every(k=>['leaf','wood','shell'].includes(k))||
     state.first>state.total||(state.last!==null&&!expression(state.last))||
     !Array.isArray(state.recent)||state.recent.length>10||state.recent.length>state.total||
-    !state.recent.every(q=>expression(q)&&q.answer===(q.op==='+'?q.a+q.b:q.a-q.b)&&typeof q.ok==='boolean'&&
+    !state.recent.every(q=>record(q)&&typeof q.ok==='boolean'&&
       (!Object.hasOwn(q,'miss')||typeof q.miss==='boolean'&&!(q.miss&&q.ok))))throw Error('存档不完整')
   const firstInHistory=state.recent.filter(q=>q.ok).length
   if(firstInHistory>state.first||state.recent.length-firstInHistory>state.total-state.first)throw Error('练习记录不完整')
@@ -202,23 +212,18 @@ export function validate(state){
   if(!Object.hasOwn(state,'xp')){
     state.xp=Math.min(maxXp,pets.reduce((sum,p)=>sum+(p.xp??Math.max(0,p.affection-25)),0))
   }
-  if(!Object.hasOwn(state,'xpDay'))state.xpDay={date:today(),count:0}
-  if(!int(state.xp,maxXp)||!state.xpDay||Array.isArray(state.xpDay)||!validDate(state.xpDay.date)||
-    !int(state.xpDay.count,Math.min(xpLimit,state.xp)))throw Error('小岛主的经验记录不完整')
+  delete state.xpDay
+  if(!int(state.xp,maxXp))throw Error('小岛主的经验记录不完整')
   for(const pet of pets){
     delete pet.xp
     if(!Object.hasOwn(pet,'fullness'))pet.fullness=80
     if(!Object.hasOwn(pet,'moodUntil'))pet.moodUntil=Date.now()+fullMoodTime
   }
-  if(state.rangeVersion!==2){
-    if(state.level==='20')state.level='50'
-    state.rangeVersion=2
-  }
   if(!Object.hasOwn(state,'daily'))state.daily=newDay()
   else if(!Object.hasOwn(state.daily,'math')){
     // Deduct what the old 3/5-coin schedule already paid today, without changing the wallet.
     const {date,count}=state.daily
-    state.daily={...newDay(date),count,math:Math.min(dailyCoins,count*3+2*Math.floor(count/5))}
+    state.daily={...newDay(date),count,math:Math.min(loginPrize,count*3+2*Math.floor(count/5))}
   }else if(!Object.hasOwn(state.daily,'freeHint'))state.daily.freeHint=true
   // Keep any pre-upgrade growth deadlines as saved. Only newly watered
   // plants use the two-hour timer.
@@ -226,14 +231,11 @@ export function validate(state){
   const cropDay=state.cropDay
   if(!cropDay||Array.isArray(cropDay)||!validDate(cropDay.date)||
     !int(cropDay.count,cropLimit)||cropDay.count+state.daily.count>state.total)throw Error('菜园答题记录不完整')
-  if(!Object.hasOwn(state,'fishingDay'))state.fishingDay={date:today(),count:0}
-  const fishing=state.fishingDay
+  delete state.fishingDay
   // A rewarded catch shares one exercise with the daily quiz. A miss never
   // overlaps a paid answer, and a garden exercise never counts as fishing.
   const nonGarden=state.total-cropDay.count
-  if(!fishing||Array.isArray(fishing)||!validDate(fishing.date)||!int(fishing.count,fishingLimit)||
-    fishing.count+(fishing.date===state.daily.date?0:state.daily.count)>nonGarden||
-    state.daily.count+state.recent.filter(q=>q.miss).length>nonGarden)throw Error('钓鱼记录不完整')
+  if(state.daily.count+state.recent.filter(q=>q.miss).length>nonGarden)throw Error('钓鱼记录不完整')
   if(!Object.hasOwn(state,'blessing'))state.blessing={date:'',surprise:''}
   const blessing=state.blessing
   if(!blessing||Array.isArray(blessing)||(blessing.date!==''&&!validDate(blessing.date))||
@@ -243,7 +245,6 @@ export function validate(state){
   const harvest=state.harvestToday
   if(!harvest||Array.isArray(harvest)||!validDate(harvest.date)||
     !Object.entries(harvestLimits).every(([id,max])=>int(harvest[id],max)))throw Error('采集记录不完整')
-  if(!Object.hasOwn(state,'limit'))state.limit=defaultLimit
   if(!Object.hasOwn(state,'cooking'))state.cooking=null
   const pot=state.cooking
   if(pot!==null&&(!pot||Array.isArray(pot)||!has(recipes,pot.id)||!int(pot.start,Date.now())||
@@ -499,16 +500,11 @@ export function question(s){
   currentQuestions.set(s,{q,date:today()})
   return q
 }
-export function fishingLeft(s){
-  currentDay(s)
-  return fishingLimit-s.fishingDay.count
-}
 export function answerFishing(s,q,n){
   const pending=currentQuestions.get(s)
-  if(!pending||pending.q!==q||pending.date!==today()||q.plot!==undefined||q.tried?.length||!fishingLeft(s))return null
+  if(!pending||pending.q!==q||pending.date!==today()||q.plot!==undefined||q.tried?.length)return null
   const caught=recordAnswer(s,q,n,true)
   if(caught===null)return null
-  s.fishingDay.count++
   if(!caught)return {miss:true}
   give(s,'fish')
   return {miss:false,...mathReward(s)}
@@ -551,21 +547,24 @@ export function hint(s,q){
 function currentDay(s){
   const date=today()
   if(s.daily.date!==date)s.daily=newDay(date)
-  if(s.xpDay.date!==date)s.xpDay={date,count:0}
   if(s.cropDay.date!==date)s.cropDay={date,count:0}
-  if(s.fishingDay.date!==date)s.fishingDay={date,count:0}
   if(s.mushroomDay.date!==date)s.mushroomDay={date,count:0}
   if(s.harvestToday.date!==date)s.harvestToday=newHarvest(date)
   if(s.blessing.date!==date)s.blessing.surprise=''
   return s.daily
 }
 function pay(s,source,amount,day=currentDay(s)){
-  const coins=Math.min(amount,dailyCoins-day[source])
-  day[source]+=coins
-  s.coins+=coins
-  return coins
+  day[source]+=amount
+  s.coins+=amount
+  return amount
 }
-export function login(s){return pay(s,'login',dailyCoins)}
+export function login(s){
+  const day=currentDay(s)
+  if(day.login)return 0
+  day.login=loginPrize
+  s.coins+=loginPrize
+  return loginPrize
+}
 function rollTreasure(random){
   let slot=Math.min(99,Math.floor(random()*100))
   for(const [id,weight] of Object.entries(treasureWeights)){
@@ -602,9 +601,8 @@ export function sellTreasure(s,id){
   return coins
 }
 export function dailyStatus(s){
-  const {count:used,login,math,games,freeHint}=currentDay(s),limit=s.limit
-  const left=Math.max(0,Math.min(limit-used,dailyCoins-math))
-  return {used,limit,left,maximum:dailyCoins,login,math,games,total:login+math+games,freeHint}
+  const {count:used,login,math,games,freeHint}=currentDay(s)
+  return {used,login,math,games,total:login+math+games,freeHint}
 }
 function recordAnswer(s,q,n,singleTry=false){
   if(!q||q.done||n===q.hint||!Array.isArray(q.options)||!q.options.includes(n)||
@@ -617,7 +615,7 @@ function recordAnswer(s,q,n,singleTry=false){
   q.done=true;s.total++
   const ok=!q.tried.length
   if(ok)s.first++
-  s.last={a:q.a,b:q.b,op:q.op}
+  s.last=q.prompt!==undefined?{prompt:q.prompt}:q.c===undefined?{a:q.a,b:q.b,op:q.op}:{a:q.a,b:q.b,op:q.op,c:q.c,op2:q.op2}
   const record={...s.last,answer:q.answer,ok}
   if(miss)record.miss=true
   else addXp(s,5)
@@ -631,17 +629,11 @@ export function answer(s,q,n){
   return mathReward(s)
 }
 function mathReward(s){
-  const {used,limit,left,math}=dailyStatus(s)
-  if(!left)return {coins:0,bonus:false,rewarded:false}
-  // Spread fractional shares across the quiz. After a limit change only the
-  // unspent coins are divided among the remaining rewarded questions.
-  const share=n=>Math.floor(dailyCoins*n/limit)
-  const amount=math===share(used)?share(used+1)-math:Math.round((dailyCoins-math)/left)
-  const coins=pay(s,'math',amount,s.daily)
+  currentDay(s)
   s.daily.count++
   const bonus=s.daily.count%bonusEvery===0
   if(bonus)give(s,'yarn')
-  return {coins,bonus,rewarded:true}
+  return {coins:pay(s,'math',answerPrize,s.daily),bonus,rewarded:true}
 }
 function dateString(date){
   return [date.getFullYear(),date.getMonth()+1,date.getDate()].join('-')

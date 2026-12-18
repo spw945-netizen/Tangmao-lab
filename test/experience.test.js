@@ -85,41 +85,27 @@ test('changing a nickname does not require a remote voice service',()=>{
   }
 })
 
-for(const limit of [5,10,15])test('final reward and practice state are distinct for limit '+limit,()=>{
+test('practice keeps rewarding coins without a daily cap',()=>{
   const s=newGame()
-  s.limit=limit
-  let pond
-  for(let i=1;i<=limit+1;i++){
-    if(i===limit)pond=structuredClone(s)
+  for(let i=1;i<=20;i++){
     const q=question(s)
     q.reward=answer(s,q,q.answer)
-    const panels=[makePanel(s,'math','',q)]
-    if(i>limit)assert.ok(panels[0].html.includes('练习成功'))
-    if(pond){
-      const fish=question(pond)
-      fish.reward=answerFishing(pond,fish,fish.answer)
-      const view=fishing(fish,pond)
-      assert.ok(view.html.includes('</svg>+1</span>'))
-      assert.ok(!view.html.includes('练习成功'))
-      panels.push(view)
-    }
-    for(const {read,html} of panels){
-      checkSpeech(read)
-      if(i===limit){
-        assert.ok(html.includes('今日奖励已领完'))
-        assert.ok(!html.includes('练习中'))
-      }else if(i>limit){
-        assert.ok(html.includes('练习中'))
-      }
-    }
+    const panel=makePanel(s,'math','',q)
+    checkSpeech(panel.read)
+    assert.ok(!panel.html.includes('练习成功'))
+    assert.ok(panel.html.includes('金币宝箱'))
   }
-  assert.equal(pond.bag.fish,2)
-  assert.equal(pond.coins,50)
-  assert.equal(s.coins,50)
-  for(const [page,sub] of [['shop','food'],['friends',''],['garden','']]){
-    const {html}=makePanel(s,page,sub)
-    assert.ok(!html.includes('赚金币')&&!html.includes('答题催熟'))
-  }
+  assert.equal(dailyStatus(s).used,20)
+  assert.equal(s.coins,100)
+  const pond=newGame()
+  const fish=question(pond)
+  fish.reward=answerFishing(pond,fish,fish.answer)
+  const view=fishing(fish,pond)
+  assert.ok(view.html.includes('</svg>+1</span>'))
+  assert.ok(!view.html.includes('练习成功'))
+  checkSpeech(view.read)
+  assert.equal(pond.bag.fish,1)
+  assert.equal(pond.coins,5)
 })
 
 test('indoor cooking, storage and clothes have the correct actions and Mandarin prompts',()=>{
@@ -220,21 +206,19 @@ test('the vendor offers labelled, species-specific cans and shared toys and clot
   }
 })
 
-test('daily overview and spoken rewards agree with amounts for each practice length',()=>{
-  for(const limit of [5,10,15]){
-    const s=newGame()
-    s.limit=limit
-    login(s)
-    for(let j=0;j<limit;j++){
-      const q=question(s)
-      q.reward=answer(s,q,q.answer)
-      checkSpeech(makePanel(s,'math','',q).read)
-    }
-    const info=makePanel(s,'rewards')
-    assert.equal(dailyStatus(s).total,100)
-    assert.ok(info.html.includes('100 / 150'))
-    checkSpeech(info.read)
+test('daily overview and spoken rewards agree with amounts',()=>{
+  const s=newGame()
+  login(s)
+  for(let j=0;j<12;j++){
+    const q=question(s)
+    q.reward=answer(s,q,q.answer)
+    checkSpeech(makePanel(s,'math','',q).read)
   }
+  const info=makePanel(s,'rewards')
+  assert.equal(dailyStatus(s).total,110)
+  assert.ok(info.html.includes('110'))
+  assert.ok(!info.html.includes('/ 150'))
+  checkSpeech(info.read)
 })
 
 test('speaker prompts and door navigation match the new rooms and pool',()=>{
@@ -247,8 +231,7 @@ test('speaker prompts and door navigation match the new rooms and pool',()=>{
   for(const text of [
     '三十关全都通过啦！你真厉害！','今天的免费提示用过啦。要花五十个金币，请伙伴帮忙吗？',
     '今天的免费提示用过啦。还需要五十个金币哦。','欢迎回来！送你五十个金币！',
-    '点右边的门，进宠物商店吧！','点左边的门，回家啦！','欢迎光临！点机器人，看看有什么好东西吧！',
-    '算术金币领完啦，明天再来吧！'
+    '点右边的门，进宠物商店吧！','点左边的门，回家啦！','欢迎光临！点机器人，看看有什么好东西吧！'
   ])checkSpeech(text)
 })
 

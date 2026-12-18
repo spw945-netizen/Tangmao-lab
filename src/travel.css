@@ -22,9 +22,8 @@
 .allowance{display:flex;align-items:center;gap:11px}
 .allowance h3{margin:0;white-space:nowrap}
 .options .rules{font-size:16px;line-height:1.6;margin:12px 0 16px;text-align:center}
-.options .ranges{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
-.ranges .mode{grid-column:span 2;padding:5px;font-size:17px}
-.ranges .mode:nth-child(-n+2){grid-column:span 3}
+.options .ranges{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ranges .mode{padding:7px 3px;font-size:16px}
 .quiz .daily{font-size:18px;white-space:nowrap;min-height:41px}
 .practice{display:flex;align-items:center;gap:8px}
 #game[data-mode=dig] #hud{display:none}
