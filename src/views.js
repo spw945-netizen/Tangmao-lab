@@ -79,7 +79,10 @@ export function hud(s){
   const r=playerRank(s)
   const profile=button('levels','<span class="avatar">'+i('player')+levelTag(r.level)+'</span><span class="identity"><b>'+nameOf(s)+'</b><span class="xp-track"><span style="width:'+r.progress*100+'%"></span></span></span>','profile',nameOf(s)+'，'+r.level+'级，查看经验和新地区')
   const wallet=button('math',i('coin')+'<b>'+s.coins+'</b><span>'+i('plus')+'</span>','wallet','金币 '+s.coins+'，去答题')
-  const controls=ib('audio',s.sound?'sound':'mute',s.sound?'静音':'打开声音')+ib('settings','settings','设置')
+  const starTasks=s.starBank?.daily?.tasks||[]
+  const starDone=starTasks.filter(task=>task.done).length
+  const starTask=button('starTasks',i('star')+'<b class="star-task-count">'+starDone+'/'+starTasks.length+'</b>','circle star-task','今日星光任务，已完成 '+starDone+' / '+starTasks.length)
+  const controls=starTask+ib('audio',s.sound?'sound':'mute',s.sound?'静音':'打开声音')+ib('settings','settings','设置')
   const nav=[['home','回家'],['garden','菜园'],['math','答题'],['shop','商店'],['rewards','奖励'],['map','探险']]
   const bar=nav.map(([name,text])=>button(name,'<span>'+i(name==='home'?'house':name==='rewards'?'gift':name)+'</span><b>'+text+'</b>','dock-item dock-'+name,text)).join('')
   const p=pet(s)
@@ -384,4 +387,3 @@ export function fishing(q,s){
   const read=q.done?(q.reward.miss?'哎呀，小鱼游走啦！':'答对啦！得到一条小鱼。'):'找一找，哪条小鱼是答案？'+readQuestion(q)
   return {read,html:bar+daily+actions+petHint(s,q)}
 }
-

@@ -112,3 +112,50 @@
 @media(prefers-reduced-motion:reduce){
   .family-dialog[open],.family-puppy{animation:none}
 }
+
+/* Test-only GM entry: lives inside the parent panel and asks for its own
+   passcode before anything can be changed. */
+.family-gm-row{display:flex;justify-content:center;margin-top:calc(var(--row-gap) + 4px)}
+.family-gm{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:44px;padding:0 16px;
+  border:3px solid #fffdf2;border-radius:999px;
+  background:linear-gradient(#ffe8a8,#ffc85e);
+  box-shadow:0 3px #d79f45;color:#7a3d13;
+  font:800 .86em/1 var(--round);letter-spacing:.04em;
+}
+.family-gm .icon{width:1.35em;height:1.35em}
+.family-gm:active{transform:scale(.935) translateY(2px);filter:brightness(1.045)}
+
+.family-cutoff{display:grid;gap:8px;padding-top:10px;border-top:2px dashed #efd39a}
+.family-cutoff-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.family-cutoff-title label{font-weight:800}
+.family-cutoff-unlimited{display:inline-flex !important;align-items:center;gap:6px;font-size:.86em;font-weight:700;white-space:nowrap}
+.family-dialog .family-cutoff-unlimited input{width:22px !important;height:22px;min-width:22px;margin:0;padding:0;border-radius:6px;box-shadow:none;flex:none;accent-color:#128e86}
+.family-cutoff-time{display:flex !important;align-items:center;justify-content:center;gap:9px}
+.family-dialog .family-cutoff-time input{width:8.2em;letter-spacing:.04em;color:#0b776a}
+.family-dialog .family-cutoff-time input:disabled{opacity:.45;filter:grayscale(.4)}
+.family-star-settings{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:46px;padding:5px 16px;border:3px solid #fffdf2;border-radius:16px;
+  background:linear-gradient(#f2eaff,#d8c9ff);box-shadow:0 3px #a998cc;
+  color:#493a89;font:800 .95em/1.2 var(--round);
+}
+.family-star-settings .icon{width:1.55em;height:1.55em}
+.family-rest-actions{display:flex;flex-direction:column;align-items:stretch;gap:9px;margin-top:var(--row-gap)}
+.family-rest-actions button{margin-top:0 !important}
+.family-rest [data-family="exchange"]{
+  background:linear-gradient(#fff6b8,#ffd569);border-color:#fff;
+  box-shadow:0 4px #d89c45,inset 0 2px #fffbe1;color:#76501e;
+}
+
+/* One-off parent verification dialog used by star bank task/achievement actions. */
+.parent-pin{width:min(420px,calc(100vw - 28px - env(safe-area-inset-left) - env(safe-area-inset-right)))}
+.parent-pin form{display:grid;gap:var(--row-gap)}
+.parent-pin header{display:flex;align-items:center}
+.parent-pin h2{outline:none}
+.parent-pin .parent-pin-actions{display:flex;align-items:center;justify-content:center;gap:12px}
+.parent-pin .parent-pin-cancel{
+  min-height:48px;padding:5px 20px;border-radius:100px;border:3px solid #efd197;
+  background:#fffef7;box-shadow:0 3px #eac183;font-size:1.05em;color:var(--brown);
+}

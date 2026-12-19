@@ -9,7 +9,9 @@ import {playerRig,createPet} from './characters.js'
 import {homeLimit,playerRank,hungry,canGoOut,moodValue} from './game.js'
 import {i,button,big,ib} from './views.js'
 import {createIndoorWalk,floorPoint,roomTilt} from './indoorWalk.js'
+import {buildStarBankInterior, bankSpots, bankView} from './starBankInterior.js'
 import './home.css'
+export {bankView}
 
 const cos=Math.cos(roomTilt),sin=Math.sin(roomTilt)
 const fixtures={
@@ -71,20 +73,49 @@ export function libraryView(s){
     '<div class="home-exit">'+big('outside','outside','出门','small')+'</div>'
 }
 
+// The pet shop's normal indoor daylight recipe. The star bank archive room
+// uses the exact same values, day AND night: the bank keeps its `night` state
+// for the awake owl and the faint lift of its portal haze, but its room
+// lighting stays at shop-level brightness (no custom dark night mix, no
+// pendant lamp, no window). `interiorLighting('bank', anything)` therefore
+// returns this same recipe; only the sun casts shadows, exactly as before.
+export const STORE_DAY_LIGHT={sun:2.176,sunColor:0xfff0d1,hemi:1.516,hemiSky:0xfffbf5,hemiGround:null,rim:null,rimColor:null,lamp:0,background:0xf5c692}
+
+// Which rooms carry the small warm point lamp built in makeHome? The bank
+// doesn't: its old pendant (and that lamp) was removed. Every other room keeps
+// the exact same lamp object as before (the store still has it at intensity 0).
+export function interiorHasLamp(room){return room!=='bank'}
+
+// Pure light recipe per indoor room. home/library keep their original day /
+// night values; the store always uses the shop daylight recipe and the bank
+// mirrors the store. The sun remains the only shadow-casting light.
+export function interiorLighting(room,night){
+  if(room==='bank'||room==='store')return {...STORE_DAY_LIGHT}
+  return {
+    sun:night?.58:2.176,sunColor:night?0xb2ceff:0xfff0d1,
+    hemi:night?.69:1.516,hemiSky:night?0x809dfc:0xfffbf5,hemiGround:null,
+    rim:null,rimColor:null,
+    lamp:night?6:0,
+    background:room==='library'?0xb7d989:night?0x454466:0xf5c692
+  }
+}
+
 // The cottage and the island use one WebGL context. Only the visible scene
 // is drawn. Each resident has independent animation phase and outfit.
 export function makeHome(lights,disposeModel,room='home'){
-  const store=room==='store',library=room==='library'
+  const store=room==='store',library=room==='library',bank=room==='bank'
   const scene=new T.Scene(),cam=new T.OrthographicCamera(-9,9,6,-6,.1,80)
   const sunlight=lights(scene,true)
   const sky=scene.children.find(light=>light.isHemisphereLight)
   const lamp=new T.PointLight(0xffbe63,0,13,1.34)
   lamp.position.set(-3.58,2.43,-3.03)
-  scene.add(lamp)
+  // The bank has no pendant lamp and no bank-specific point light at all; the
+  // old lamp object stays only for the rooms that always had it.
+  if(interiorHasLamp(room))scene.add(lamp)
   scene.background=new T.Color(0xf5c692)
-  const setNight=store||library?null:buildCottage(scene)
-  const tick=store?buildStore(scene):library?buildLibrary(scene):null
-  const [gx,gz]=store?guestSpot:library?librarySpots.girl:girlSpot
+  const setNight=store||library||bank?null:buildCottage(scene)
+  const tick=store?buildStore(scene):library?buildLibrary(scene):bank?buildStarBankInterior(scene):null
+  const [gx,gz]=store?guestSpot:library?librarySpots.girl:bank?bankSpots.girl:girlSpot
   const motion=createIndoorWalk(room,[gx,gz])
   const elf=library?createElf():null
   let helloAt=-Infinity
@@ -108,20 +139,31 @@ export function makeHome(lights,disposeModel,room='home'){
   scene.add(marker)
   const companions=new Map()
   let cheerUntil=-1,now=0,width=0,height=0,homeUI=null
-  let portalOpen=false
+  let portalOpen=false,nightNow=false
   function sync(s,night){
     portalOpen=library&&s.mushroom.invitation&&playerRank(s).level>=20
     night=night&&!store&&!library
+    nightNow=night
     setNight?.(night,s.bag)
-    const ids=store||library?(canGoOut(s.friends[s.active])?[s.active]:[]):s.residents
-    motion.sync(ids,store?[palSpot]:library?[librarySpots.pet]:petSpots)
+    const ids=store||library||bank?(canGoOut(s.friends[s.active])?[s.active]:[]):s.residents
+    motion.sync(ids,store?[palSpot]:library?[librarySpots.pet]:bank?[bankSpots.pet]:petSpots)
     homeUI=null
-    sunlight.intensity=night?.58:2.176
-    sunlight.color.set(night?0xb2ceff:0xfff0d1)
-    sky.intensity=night?.69:1.516
-    sky.color.set(night?0x809dfc:0xfffbf5)
-    lamp.intensity=night?6:0
-    scene.background.set(library?0xb7d989:night?0x454466:0xf5c692)
+    // Room-specific light recipe. `night` is still true for the bank (it
+    // drives the awake owl + portal haze), while interiorLighting('bank', …)
+    // returns the store's bright recipe. Only the existing sun/hemi/rim and
+    // (for non-bank rooms) lamp are touched — no new shadow-casting light.
+    const li=interiorLighting(room,night)
+    sunlight.intensity=li.sun
+    sunlight.color.set(li.sunColor)
+    sky.intensity=li.hemi
+    sky.color.set(li.hemiSky)
+    if(li.hemiGround!=null)sky.groundColor.set(li.hemiGround)
+    if(li.rim!=null){
+      const rim=scene.children.find(l=>l.isDirectionalLight&&l!==sunlight)
+      if(rim){rim.intensity=li.rim;rim.color.set(li.rimColor)}
+    }
+    if(interiorHasLamp(room))lamp.intensity=li.lamp
+    scene.background.set(li.background)
     if(library)helloAt=-Infinity
     for(const [id,model] of companions){
       if(!ids.includes(id)||model.outfit!==s.friends[id].outfit){
@@ -202,7 +244,7 @@ export function makeHome(lights,disposeModel,room='home'){
       cam.updateProjectionMatrix()
     }
     const happy=t<cheerUntil
-    tick?.(t,happy,portalOpen)
+    tick?.(t,happy,portalOpen,nightNow)
     if(elf){
       const age=(t-helloAt)/3
       elf.rotation.y=-.11+.08*Math.sin(t*1.2)
@@ -222,5 +264,5 @@ export function makeHome(lights,disposeModel,room='home'){
     if(room==='home')updateTags()
     renderer.render(scene,cam)
   }
-  return {refreshPlayer,sync,draw,walk,petAt,pat,greet(){helloAt=now},cheer(){cheerUntil=now+1.5}}
+  return {refreshPlayer,sync,draw,walk,petAt,pat,greet(){helloAt=now},cheer(){cheerUntil=now+1.5},wakeOwl(){if(bank)tick?.wakeOwl?.()},nudgeOwl(){if(bank)tick?.nudgeOwl?.()},rerollBankClocks(){if(bank)tick?.rerollClocks?.()}}
 }

@@ -35,10 +35,13 @@ export function confirmation(s,act,k,page){
 }
 
 // Keep the current screen intact, including a half-played board or a ripe plot.
-export function askFirst(box,prompt,accept){
+// 第四参数可选：{speak:false} 时不朗读、也不显示「再听一遍」按钮
+// （供星光任务取消确认等“星光相关语音全部关闭”的流程使用）；其它调用保持默认朗读。
+export function askFirst(box,prompt,accept,options={}){
+  const speak=options?.speak!==false
   const [icon,title,line,label='确认开始']=prompt
   box.innerHTML='<section class="panel narrow activity-ask"><header><h2>'+i(icon)+'确认一下</h2><div class="tools">'+
-    ib('listenAsk','speak','再听一遍','listen')+ib('cancelAsk','close','关闭','close')+'</div></header>'+
+    (speak?ib('listenAsk','speak','再听一遍','listen'):'')+ib('cancelAsk','close','关闭','close')+'</div></header>'+
     '<div class="portrait">'+i(icon)+'</div><div class="greeting">'+title+'</div><div class="row">'+
     big('cancelAsk','back','取消','small')+big('acceptAsk','check',label,'gold')+'</div></section>'
   box.setAttribute('aria-label',title)
@@ -54,11 +57,11 @@ export function askFirst(box,prompt,accept){
   box.onclick=ev=>{
     ev.stopPropagation()
     const id=ev.target.closest('button')?.dataset.act
-    if(id==='listenAsk')say(line)
+    if(id==='listenAsk'){if(speak)say(line)}
     else if(id==='cancelAsk'||ev.target===box){play('tap');close()}
     else if(id==='acceptAsk'&&!start.disabled){close();accept()}
   }
   box.oncancel=ev=>{ev.preventDefault();close()}
   box.showModal()
-  say(line)
+  if(speak)say(line)
 }

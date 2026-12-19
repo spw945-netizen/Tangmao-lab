@@ -3,12 +3,37 @@
 const settingsKey='paw.public.family.v1'
 const clockKey='paw.public.minutes.v1'
 const maxMinutes=120
+const maxCutoff=1439
 const minute=60000
 const iterations=100000
+const maxBonusMinutes=15
+const maxBonusMs=maxBonusMinutes*minute
+export const BONUS_OPTIONS=Object.freeze([5,10,15])
+export const LOCK_REASONS=Object.freeze({
+  storage:'storage',
+  parentPaused:'parent_paused',
+  cutoff:'cutoff',
+  exhausted:'exhausted'
+})
+export const REDEEM_REASONS=Object.freeze({
+  storage:'storage',
+  parentPaused:'parent_paused',
+  cutoff:'cutoff',
+  alreadyRedeemed:'already_redeemed'
+})
 const validLimit=n=>Number.isInteger(n)&&n>=0&&n<=maxMinutes
+// Minutes from local midnight; null means "no cutoff". Missing legacy values mean null.
+const validCutoff=n=>n===null||(Number.isInteger(n)&&n>=0&&n<=maxCutoff)
+const validBonus=n=>BONUS_OPTIONS.includes(n)
 const validPin=s=>typeof s==='string'&&/^[0-9]{4,6}$/.test(s)
 const error=msg=>({ok:false,error:msg})
 const storageError='请允许浏览器保存本地数据，再重新打开游戏。'
+const redeemError={
+  [REDEEM_REASONS.storage]:storageError,
+  [REDEEM_REASONS.parentPaused]:'家长已暂停游戏，今天不能兑换星光加时。',
+  [REDEEM_REASONS.cutoff]:'已经过了今天的游玩截止时间，不能再兑换星光加时了。',
+  [REDEEM_REASONS.alreadyRedeemed]:'今天已经兑换过星光加时了，明天再来吧。'
+}
 const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('')
 
 // Ordinary HTTP on a home network may expose getRandomValues but not subtle.
@@ -73,11 +98,29 @@ function settings(raw){
   const data=JSON.parse(raw)
   if(!validLimit(data?.limit)||!/^[0-9a-f]{32}$/.test(data.salt)||!/^[0-9a-f]{64}$/.test(data.digest))
     throw Error('无效的家长设置')
+  // Legacy settings predate the cutoff field: missing means unrestricted (null).
+  if(data.cutoff!==undefined&&!validCutoff(data.cutoff))throw Error('无效的家长设置')
   return data
 }
 
 function usage(ranges){
   return ranges.reduce((sum,[a,b])=>sum+b-a,0)
+}
+
+// Old clock data is `{day, ranges}`. Bonus fields are optional so it still loads;
+// when present they must be sane or the clock is treated as corrupt (fail closed).
+function clockData(raw){
+  if(raw===null)return null
+  const shared=JSON.parse(raw)
+  if(typeof shared?.day!=='string'||!Array.isArray(shared.ranges))throw Error()
+  for(const pair of shared.ranges){
+    if(!Array.isArray(pair)||pair.length!==2||!pair.every(Number.isSafeInteger)||pair[0]>=pair[1])throw Error()
+  }
+  if(shared.bonusMs!==undefined&&(
+    !Number.isSafeInteger(shared.bonusMs)||shared.bonusMs<0||shared.bonusMs>maxBonusMs
+  ))throw Error()
+  if(shared.redeemedToday!==undefined&&typeof shared.redeemedToday!=='boolean')throw Error()
+  return shared
 }
 
 // Union the foreground intervals from all tabs. Overlapping play counts once.
@@ -113,31 +156,67 @@ export function createPlayLimit({
 }={}){
   const store=()=>storage===undefined?globalThis.localStorage:storage
   let started=false,away=false,disposed=false,notifying=false,timer,cursor=null,day='',ranges=[]
+  // A hold is an independent pause reason (e.g. the task lock page). Holds never
+  // touch `started`, so opening pause/start and task holds cannot cancel each other.
+  const holds=new Set()
+  let bonusMs=0,redeemedToday=false
   const shown=()=>!away&&!doc?.hidden&&doc?.visibilityState!=='hidden'
   function snapshot(){
     const time=now(),d=new Date(time),today=[d.getFullYear(),d.getMonth()+1,d.getDate()].join('-')
     const midnight=d.setHours(0,0,0,0)
-    if(day!==today){day=today;ranges=[]}
+    if(day!==today){day=today;ranges=[];bonusMs=0;redeemedToday=false}
+    const paused=holds.size>0
     try{
       const db=store(),config=settings(db.getItem(settingsKey))
-      const raw=db.getItem(clockKey),shared=raw===null?null:JSON.parse(raw)
-      if(raw!==null&&(typeof shared?.day!=='string'||!Array.isArray(shared.ranges)))throw Error()
+      const raw=db.getItem(clockKey),shared=clockData(raw)
       if(shared?.day===day){
-        for(const pair of shared.ranges){
-          if(!Array.isArray(pair)||pair.length!==2||!pair.every(Number.isSafeInteger)||pair[0]>=pair[1])throw Error()
-        }
         ranges=union([...ranges,...shared.ranges])
+        const sharedBonus=shared.bonusMs??0
+        bonusMs=Math.max(bonusMs,sharedBonus)
+        if(shared.redeemedToday===true||sharedBonus>0)redeemedToday=true
       }
       const limit=config.limit
-      if(cursor!==null)ranges=record(ranges,Math.max(midnight,cursor),time,limit*minute-usage(ranges))
-      const usedMs=usage(ranges),remainingMs=Math.max(0,limit*minute-usedMs)
-      const serialized=JSON.stringify({day,ranges})
+      const cutoff=config.cutoff===undefined?null:config.cutoff
+      const effectiveLimitMs=limit*minute+bonusMs
+      // Time stops accruing at the cutoff even if no tick happened exactly then.
+      const cutoffAt=cutoff===null?Infinity:midnight+cutoff*minute
+      const cutoffReached=time>=cutoffAt
+      if(cursor!==null)
+        ranges=record(ranges,Math.max(midnight,cursor),Math.min(time,cutoffAt),effectiveLimitMs-usage(ranges))
+      const usedMs=usage(ranges),budgetRemainingMs=Math.max(0,effectiveLimitMs-usedMs)
+      const serialized=JSON.stringify({day,ranges,bonusMs,redeemedToday})
       if(serialized!==raw)db.setItem(clockKey,serialized)
-      cursor=started&&shown()&&remainingMs>0?time:null
-      return {day,limit,usedMs,remainingMs,locked:!remainingMs,hasPin:!!config.digest,storageOk:true}
+      // Precedence: parent pause (limit 0) beats cutoff, cutoff beats time-exhausted.
+      let lockedReason=null
+      if(limit===0)lockedReason=LOCK_REASONS.parentPaused
+      else if(cutoffReached)lockedReason=LOCK_REASONS.cutoff
+      else if(budgetRemainingMs<=0)lockedReason=LOCK_REASONS.exhausted
+      const locked=!!lockedReason
+      // remainingMs is what can actually be played right now (0 while locked);
+      // budgetRemainingMs is the unused base+bonus budget even if a lock hides it.
+      const remainingMs=locked?0:budgetRemainingMs
+      let redeemReason=null
+      if(limit===0)redeemReason=REDEEM_REASONS.parentPaused
+      else if(cutoffReached)redeemReason=REDEEM_REASONS.cutoff
+      else if(redeemedToday||bonusMs>0)redeemReason=REDEEM_REASONS.alreadyRedeemed
+      cursor=started&&shown()&&!paused&&!locked&&remainingMs>0?time:null
+      return {
+        day,limit,cutoff,usedMs,bonusMs,effectiveLimitMs,budgetRemainingMs,remainingMs,
+        locked,lockedReason,
+        paused,holds:[...holds],
+        redeemedToday,canRedeem:!redeemReason,redeemReason,
+        cutoffRemainingMs:cutoff===null?null:Math.max(0,cutoffAt-time),
+        hasPin:!!config.digest,storageOk:true
+      }
     }catch{
       cursor=null
-      return {day,limit:0,usedMs:0,remainingMs:0,locked:true,hasPin:true,storageOk:false}
+      return {
+        day,limit:0,cutoff:null,usedMs:0,bonusMs:0,effectiveLimitMs:0,budgetRemainingMs:0,remainingMs:0,
+        locked:true,lockedReason:LOCK_REASONS.storage,
+        paused,holds:[...holds],
+        redeemedToday:false,canRedeem:false,redeemReason:REDEEM_REASONS.storage,
+        cutoffRemainingMs:null,hasPin:true,storageOk:false
+      }
     }
   }
 
@@ -145,7 +224,12 @@ export function createPlayLimit({
     const state=snapshot()
     clearTimeout(timer)
     if(!disposed&&autoTick&&shown()){
-      timer=setTimeout(update,Math.min(1000,state.remainingMs||1000))
+      const untilCutoff=state.cutoffRemainingMs
+      timer=setTimeout(update,Math.min(
+        1000,
+        state.remainingMs>0?state.remainingMs:1000,
+        untilCutoff>0?untilCutoff:1000
+      ))
       timer.unref?.()
     }
     if(!disposed&&!notifying){
@@ -167,6 +251,8 @@ export function createPlayLimit({
   async function authorize(pin,change){
     if(!validPin(pin))return error('请输入 4 到 6 位数字密码。')
     if(change&&!validLimit(change.limit))return error('每天可以设置 0 到 120 分钟。')
+    if(change&&change.cutoff!==undefined&&!validCutoff(change.cutoff))
+      return error('请设置 00:00 到 23:59 之间的截止时间，或选择不限制。')
     if(change?.newPin&&!validPin(change.newPin))return error('新密码需要 4 到 6 位数字。')
     try{
       const db=store(),raw=db.getItem(settingsKey),config=settings(raw)
@@ -182,19 +268,158 @@ export function createPlayLimit({
       if(disposed||db.getItem(settingsKey)!==raw)return error('设置已经更新，请重新输入。')
       if(change){
         if(!snapshot().storageOk)return error(storageError)
-        db.setItem(settingsKey,JSON.stringify({...config,limit:change.limit}))
+        const next={...config,limit:change.limit}
+        // undefined keeps the stored cutoff (or the legacy "missing = unrestricted").
+        if(change.cutoff!==undefined)next.cutoff=change.cutoff
+        db.setItem(settingsKey,JSON.stringify(next))
         update()
       }
       return {ok:true}
     }catch{return error(storageError)}
   }
 
+  // Test/recovery helper: forget the family PIN and restore the default daily
+  // limit. Today's recorded play time is intentionally kept.
+  function reset(){
+    if(disposed)return error(storageError)
+    try{
+      store().removeItem(settingsKey)
+      cursor=null
+      return {ok:true,state:update()}
+    }catch{return error(storageError)}
+  }
+
+  // GM/test recovery helper: forget today's already-played time only.
+  // The family limit, today's star bonus and redemption, cutoff and any
+  // pause/hold are intentionally left untouched. Writing an empty interval
+  // list to the shared clock before snapshotting avoids merging the old
+  // ranges back in; a still-active session resumes counting from "now".
+  function clearTodayUsage(){
+    if(disposed)return {ok:false,code:'disposed',error:'计时模块已关闭，请刷新页面后重试。'}
+    try{
+      const before=snapshot()
+      if(!before.storageOk)return {ok:false,code:'storage',error:storageError,state:before}
+      const wasActive=cursor!==null
+      const time=now()
+      try{
+        store().setItem(clockKey,JSON.stringify({day,ranges:[],bonusMs,redeemedToday}))
+      }catch{
+        return {ok:false,code:'storage',error:storageError,state:before}
+      }
+      ranges=[]
+      cursor=wasActive?time:null
+      const next=update()
+      return {ok:true,clearedMs:before.usedMs,state:next}
+    }catch{return {ok:false,code:'storage',error:storageError}}
+  }
+
+  // Independent pause reasons (task lock, etc.). Never changes `started` or
+  // visibility handling, so releasing a hold resumes only if play was otherwise
+  // allowed to count. hold()/release() record elapsed time immediately.
+  function hold(reason='task'){
+    const name=typeof reason==='string'&&reason.trim()?reason:'task'
+    if(!disposed)holds.add(name)
+    return update()
+  }
+  function release(reason='task'){
+    const name=typeof reason==='string'&&reason.trim()?reason:'task'
+    if(!disposed)holds.delete(name)
+    return update()
+  }
+  function clearHolds(){
+    holds.clear()
+    return update()
+  }
+
+  // Read-only view of today's bonus/redeem state for the bank and rest page.
+  function redeemStatus(){
+    const state=snapshot()
+    return {
+      day:state.day,limit:state.limit,cutoff:state.cutoff,
+      bonusMs:state.bonusMs,bonusMinutes:Math.round(state.bonusMs/minute),
+      redeemedToday:state.redeemedToday,canRedeem:state.canRedeem,reason:state.redeemReason,
+      options:[...BONUS_OPTIONS],
+      remainingMs:state.remainingMs,lockedReason:state.lockedReason,storageOk:state.storageOk
+    }
+  }
+
+  // Add today's once-per-day star bonus. This never deducts stars and never
+  // changes the parent's limit; the caller coordinates the star charge. All
+  // validation happens before the single clock write, so a failure leaves no
+  // bonus and no redemption recorded. Not undoable once it succeeds.
+  function addBonus(minutes){
+    if(disposed)return {ok:false,code:'disposed',error:'计时模块已关闭，请刷新页面后重试。'}
+    if(!validBonus(minutes))return {ok:false,code:'invalid_minutes',error:'星光加时只能选择 5、10、15 分钟。'}
+    const state=snapshot()
+    if(!state.storageOk)
+      return {ok:false,code:REDEEM_REASONS.storage,error:storageError,state}
+    if(state.redeemReason)
+      return {ok:false,code:state.redeemReason,error:redeemError[state.redeemReason],state}
+    const nextBonus=minutes*minute
+    const previousBonus=bonusMs,previousRedeemed=redeemedToday
+    try{
+      store().setItem(clockKey,JSON.stringify({day,ranges,bonusMs:nextBonus,redeemedToday:true}))
+    }catch{
+      bonusMs=previousBonus;redeemedToday=previousRedeemed
+      return {ok:false,code:REDEEM_REASONS.storage,error:storageError,state:snapshot()}
+    }
+    bonusMs=nextBonus;redeemedToday=true
+    const next=update()
+    return {ok:true,minutes,addedMs:nextBonus,bonusMs:next.bonusMs,state:next}
+  }
+
+  // Optional transaction helper for the star-bank charge (kept in the upper
+  // layer): validate -> charge(minutes) -> addBonus; if the clock write then
+  // fails, refund(chargeResult, minutes) is awaited so stars are not lost.
+  // `charge`/`refund` may be sync or async and follow the `{ok,error}` shape.
+  async function redeemBonus(minutes,{charge,refund}={}){
+    if(disposed)return {ok:false,code:'disposed',error:'计时模块已关闭，请刷新页面后重试。'}
+    if(!validBonus(minutes))return {ok:false,code:'invalid_minutes',error:'星光加时只能选择 5、10、15 分钟。'}
+    const before=snapshot()
+    if(!before.storageOk)
+      return {ok:false,code:REDEEM_REASONS.storage,error:storageError,state:before}
+    if(before.redeemReason)
+      return {ok:false,code:before.redeemReason,error:redeemError[before.redeemReason],state:before}
+    let chargeResult
+    if(typeof charge==='function'){
+      try{chargeResult=await charge(minutes)}
+      catch(err){
+        return {ok:false,code:'charge_failed',error:(err&&err.message)||'扣星失败，未兑换加时。',state:snapshot()}
+      }
+      if(chargeResult===false||chargeResult?.ok===false)
+        return {ok:false,code:'charge_failed',error:chargeResult?.error||'扣星失败，未兑换加时。',chargeResult,state:snapshot()}
+    }
+    const added=addBonus(minutes)
+    if(!added.ok){
+      if(typeof charge==='function'&&typeof refund==='function'){
+        try{
+          // The charge result is passed through first so rollbackRedeem(sb, result.entry) can undo it.
+          const refundResult=await refund(chargeResult,minutes)
+          const refunded=refundResult!==false&&refundResult?.ok!==false
+          return {...added,chargeResult,charged:true,refunded,refundResult}
+        }catch(err){
+          return {...added,chargeResult,charged:true,refunded:false,refundError:(err&&err.message)||String(err)}
+        }
+      }
+      return {...added,chargeResult,charged:typeof charge==='function',refunded:false}
+    }
+    return {...added,chargeResult,charged:typeof charge==='function'}
+  }
+
   return {
     start(){if(!disposed)started=true;return update()},
     pause(){started=false;return update()},
     snapshot,
+    redeemStatus,
+    addBonus,
+    redeemBonus,
+    hold,
+    release,
+    clearHolds,
+    reset,
+    clearTodayUsage,
     verify:pin=>authorize(pin),
-    configure:({pin,limit,newPin}={})=>authorize(pin,{limit,newPin}),
+    configure:({pin,limit,newPin,cutoff}={})=>authorize(pin,{limit,newPin,cutoff}),
     dispose(){
       if(disposed)return
       disposed=true;started=false;clearTimeout(timer)
@@ -203,4 +428,3 @@ export function createPlayLimit({
     }
   }
 }
-

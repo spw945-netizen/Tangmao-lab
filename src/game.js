@@ -2,6 +2,7 @@ import {normalizeProfile} from './profile.js'
 import {nextQuestion} from './math.js'
 import {mushroomLevels} from './mushroom.js'
 import {validBoard,validLegacyBoard,linkLevels,isCleared,findPair} from './link.js'
+import {createStarBank,validateStarBank} from './starBank.js'
 
 // Keep the release slot stable across updates. Trial saves stay in their original slot.
 export const key='paw-island.community.v1'
@@ -134,7 +135,9 @@ export function newGame(){
     plots:[{kind:'carrot',end:1},{kind:'berry',end:1},null],
     bag:{corn:1,apple:1,yarn:1},cooking:null,
     total:0,first:0,harvests:0,rounds:0,today:'',taken:[],recent:[],
-    last:null
+    last:null,
+    // 星光时间银行属于孩子数据，随主存档导出/导入；设备本地的兑换/截止/PIN 不在其中。
+    starBank:createStarBank({date:today()})
   }
 }
 
@@ -287,6 +290,10 @@ export function validate(state){
   if(!Array.isArray(sand.finds)||sand.open.length!==sand.finds.length||
     !sand.finds.every(k=>k===null||ingredients.includes(k))||
     !int(sand.needed,8)||sand.needed<5||!int(sand.taps,sand.needed-1))throw Error('沙滩进度不完整')
+  // Star Bank arrived after early saves: an old archive starts with an empty
+  // wallet, the built-in task/achievement defaults and today's three tasks.
+  if(!Object.hasOwn(state,'starBank'))state.starBank=createStarBank({date:today()})
+  else validateStarBank(state.starBank)
   // Imported progress never controls family settings or the local clock.
   state.profile=normalizeProfile(state.profile)
   const fields=newGame()

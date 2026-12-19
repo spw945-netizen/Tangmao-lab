@@ -8,6 +8,11 @@ import {
   playerRank, xpLimit, xpThresholds, xpLeft, addXp, canSkill, useSkill, skillCost, skills,
   waterAll, hint, dailyStatus, today, rewardLimits, login
 } from '../src/game.js'
+import {
+  STAR_BANK_VERSION, LEDGER_LIMIT, LEDGER_BYTE_LIMIT,
+  completeTask, confirmAchievement, gmAdjustStars
+} from '../src/starBank.js'
+import {STAR_BANK_DEFAULTS} from '../src/starBankDefaults.js'
 
 const reload = s => validate(JSON.parse(JSON.stringify(s)))
 const hour = 3600000
@@ -1314,3 +1319,125 @@ for (const [reason, corrupt] of [
     assert.throws(() => validate(s))
   })
 }
+
+// ---------------------------------------------------------------------------
+// 星光时间银行（state.starBank）的存档接入 / 旧存档迁移
+// ---------------------------------------------------------------------------
+
+test('newGame includes a validated Star Bank with an empty wallet, default pools and today\'s tasks', () => {
+  const s = newGame()
+  const sb = s.starBank
+  assert.ok(sb, 'newGame must include state.starBank')
+  assert.equal(sb.version, STAR_BANK_VERSION)
+  assert.equal(sb.balance, 0)
+  assert.deepEqual(sb.ledger, [])
+  assert.equal(sb.ledgerSeq, 1)
+  assert.equal(sb.pending, null)
+  assert.equal(sb.config.tasks.length, 7)
+  assert.equal(sb.config.achievements.length, 4)
+  assert.deepEqual(sb.config.fixedTaskIds, [])
+  assert.equal(sb.config.defaultsVersion, STAR_BANK_DEFAULTS.version)
+  assert.equal(sb.daily.date, today())
+  assert.equal(sb.daily.tasks.length, 3)
+  assert.equal(new Set(sb.daily.tasks.map(task => task.id)).size, 3)
+  assert.ok(sb.daily.tasks.every(task => task.done === false && task.doneAt === null &&
+    typeof task.desc === 'string' && task.desc.length > 0))
+  assert.deepEqual(Object.keys(sb.achievements).sort(), STAR_BANK_DEFAULTS.achievements.map(item => item.id).sort())
+  assert.deepEqual(reload(s), s)
+
+  // 每个新存档都有独立的星 bank 对象，不与另一个存档或默认模块共享引用。
+  const other = newGame()
+  assert.notEqual(other.starBank, sb)
+  assert.notEqual(other.starBank.daily.tasks, sb.daily.tasks)
+  assert.notEqual(other.starBank.config.tasks, sb.config.tasks)
+})
+
+test('old saves without starBank migrate to an empty wallet with the default pools and today\'s three tasks', () => {
+  const legacy = newGame()
+  legacy.coins = 123
+  legacy.total = 0
+  delete legacy.starBank
+  assert.equal(Object.hasOwn(legacy, 'starBank'), false)
+
+  const migrated = validate(legacy)
+  assert.ok(migrated.starBank, 'validate must add a Star Bank for old saves')
+  assert.equal(migrated.starBank.version, STAR_BANK_VERSION)
+  assert.equal(migrated.starBank.balance, 0)
+  assert.deepEqual(migrated.starBank.ledger, [])
+  assert.equal(migrated.starBank.config.tasks.length, 7)
+  assert.equal(migrated.starBank.config.achievements.length, 4)
+  assert.deepEqual(migrated.starBank.config.fixedTaskIds, [])
+  assert.equal(migrated.starBank.daily.date, today())
+  assert.equal(migrated.starBank.daily.tasks.length, 3)
+  assert.equal(new Set(migrated.starBank.daily.tasks.map(task => task.id)).size, 3)
+  assert.ok(migrated.starBank.daily.tasks.every(task => task.done === false && task.doneAt === null))
+  // 旧存档原有进度保持合法且不变。
+  assert.equal(migrated.coins, 123)
+  assert.deepEqual(migrated.friends, legacy.friends)
+  assert.deepEqual(migrated.bag, legacy.bag)
+  assert.equal(migrated.daily.date, legacy.daily.date)
+  assert.deepEqual(reload(migrated), migrated)
+})
+
+test('Star Bank progress round-trips through validate, stays independent from coins/XP, and corrupt fields are rejected', () => {
+  const s = newGame()
+  const date = today()
+  const task = s.starBank.daily.tasks[0]
+  assert.equal(completeTask(s.starBank, task.id, {date, now: 123456}).ok, true)
+  assert.equal(confirmAchievement(s.starBank, 'ach_2', {date, now: 123457}).ok, true)
+  assert.equal(gmAdjustStars(s.starBank, 2, {date, now: 123458, note: '测试'}).ok, true)
+  const before = {coins: s.coins, xp: s.xp, total: s.total, xpDay: structuredClone(s.xpDay)}
+  assert.equal(s.starBank.balance, task.reward + 10 + 2)
+  assert.equal(s.starBank.ledger.length, 3)
+
+  const restored = reload(s)
+  assert.deepEqual(restored.starBank, s.starBank)
+  assert.equal(restored.starBank.balance, task.reward + 10 + 2)
+  assert.equal(restored.starBank.daily.tasks[0].done, true)
+  assert.equal(restored.starBank.ledger.length, 3)
+  // 星光时间银行不改金币、经验、答题统计。
+  assert.deepEqual({coins: restored.coins, xp: restored.xp, total: restored.total, xpDay: restored.xpDay}, before)
+
+  for (const [reason, corrupt] of [
+    ['negative balance', sb => { sb.balance = -1 }],
+    ['only two daily tasks', sb => { sb.daily.tasks.pop() }],
+    ['invalid daily date', sb => { sb.daily.date = '2026-2-30' }],
+    ['tampered ledger balance', sb => { sb.ledger[0].balanceAfter += 1 }],
+    ['fewer than 3 enabled tasks', sb => { for (const item of sb.config.tasks.slice(2)) item.enabled = false }],
+    ['missing achievement record', sb => { delete sb.achievements.ach_2 }],
+    ['daily done without a time', sb => { sb.daily.tasks[0].doneAt = null }]
+  ]) {
+    const bad = structuredClone(s)
+    corrupt(bad.starBank)
+    assert.throws(() => validate(bad), /星光时间银行记录不完整/, reason)
+    assert.throws(() => reload(bad), /星光时间银行记录不完整/, reason)
+  }
+})
+
+test('a trimmed Star Bank ledger keeps the full exported save under the existing 80,000-byte import limit', () => {
+  const saveBytes = state => Buffer.byteLength(JSON.stringify(state), 'utf8')
+
+  // 普通流水：500 条 1 星 GM 调整。
+  const typical = newGame()
+  const date = today()
+  for (let i = 0; i < 505; i++) {
+    assert.equal(gmAdjustStars(typical.starBank, 1, {date, now: 1766080000000 + i}).ok, true)
+  }
+  assert.equal(typical.starBank.balance, 505)
+  assert.ok(typical.starBank.ledger.length <= LEDGER_LIMIT)
+  assert.ok(typical.starBank.ledger.length < LEDGER_LIMIT, 'byte budget should bind before 500 entries')
+  assert.ok(Buffer.byteLength(JSON.stringify(typical.starBank.ledger), 'utf8') <= LEDGER_BYTE_LIMIT)
+  assert.ok(saveBytes(typical) < 80000, `exported save is ${saveBytes(typical)} bytes, must stay under 80,000`)
+  assert.deepEqual(reload(typical), typical)
+
+  // 长备注：更早裁剪，但整份存档同样不超过导入上限。
+  const verbose = newGame()
+  for (let i = 0; i < 300; i++) {
+    assert.equal(gmAdjustStars(verbose.starBank, 1, {date, now: 1766080000000 + i, note: '很长的备注'.repeat(40)}).ok, true)
+  }
+  assert.equal(verbose.starBank.balance, 300)
+  assert.ok(verbose.starBank.ledger.length < 150)
+  assert.ok(Buffer.byteLength(JSON.stringify(verbose.starBank.ledger), 'utf8') <= LEDGER_BYTE_LIMIT)
+  assert.ok(saveBytes(verbose) < 80000, `exported save is ${saveBytes(verbose)} bytes, must stay under 80,000`)
+  assert.deepEqual(reload(verbose), verbose)
+})

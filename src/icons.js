@@ -19,6 +19,7 @@ const colors = {
   red: ['ff9972','ff5649','e43337'], orange: ['ffbf55','ff812b','ed4e1e'],
   apricot: ['ffdc92','ffb15f','f37a34'], peach: ['ffd6ac','ff9b7d','eb6675'],
   petal: ['ffe4d3','ffb7b0','fb7495'], grape: ['d9b4ff','a58cea','8665d5'],
+  starry: ['a79cf0','6d64cd','403a8a'],
   gold: ['fff9b0','ffd744','f99c0d'], brass: ['f9b141','f89221','e06917'],
   charcoal: ['575665','363746','262334'], night: ['464556','323040','201e30'],
   brown: ['af7452','8b5139','663826'], steel: ['ffffff','b6d9ef','8db5c9']
@@ -635,3 +636,47 @@ artwork.satiety=
   line('M32 31L41 23M41 41L53 29M51 48L60 39','bc5220',4.5)+
   line('M33 34L41 27M43 44L53 34','ffbb49',2.3)+
   line('M52 66Q60 50 72 44','ffb14b',3)+dot(23,49,2.4,'ffdc79')+dot(30,53,1.7,'ffd973')
+
+// Remaining-play-time clock: same gradient-and-outline keepsake style.
+artwork.clock = dot(50,55,38,'honey','94512a',4) +
+  dot(50,55,30,'milk','dcae6e',2.5) +
+  Array.from({length:12},(_,i)=>rot(i*30,line('M50 30V35','c99558',3),50,55)).join('') +
+  line('M50 55V37','94512a',6)+line('M50 55L65 64','94512a',6)+
+  dot(50,55,4.5,'red','a93a2b',2)+
+  r(43,6,14,14,6,'honey','94512a',3.2)+gleam('M24 39Q29 28 40 24',5)
+
+// 星光时间银行：奶油色小屋 + 蓝紫星空屋顶 + 金色星徽。
+artwork.bank = r(14,47,72,39,10,'shell','a36634',4) +
+  p('M9 50 L43 17 Q50 10 57 17 L91 50 Q98 58 87 61 Q82 63 78 58 L50 33 L22 58 Q18 63 13 61 Q2 58 9 50Z','starry','332e6e',4) +
+  line('M25 24L31 18','b3a8f2',4)+
+  star(50,31,.22,'gold','c4721a',4)+
+  p('M39 86V65Q39 56 50 56Q61 56 61 65V86Z','teal','1b555b',3)+
+  dot(56,72,2.8,'gold','a36a24',2)+
+  both(r(22,56,8,28,3,'milk','b27a42',3)+r(19,54,14,6,3,'honey','94602a',3))+
+  star(50,51,.25,'gold','c4721a',4)+
+  both(dot(80,81,7,'lime','46843c',3)+dot(80,78,3,'honey','b77c2c',2))+
+  r(8,85,84,6,3,'honey','94602a',3)
+
+// 星光成就小奖章：圆形金质奖章 + 短双绶带 + 星心 + 高光（替代成就处的蝴蝶）。
+artwork.medal = both(p('M28 4 L47 10 L45 44 L35 37 L24 40 Z','jade','125d58',3.5)+
+  line('M31 11 L33 31','8ff5d2',3))+
+  dot(50,61,32,'brass','7f451c',4)+
+  dot(50,60,29,'gold','a55a17',3.2)+
+  dot(50,59,23,'sunshine','d88a22',2.8)+
+  Array.from({length:8},(_,i)=>rot(i*45,dot(50,35.5,2,'fff7b8','c38220',1.4),50,59)).join('')+
+  star(50,59,.37,'fff8a6','b96a17',3)+
+  gleam('M27 48 Q32 37 44 32',5)+
+  shine(29,74,4,2.2)+spark(79,37,.22,'fffbd6')
+
+// 白色大眼猫头鹰管理员：奶白羽毛、琥珀金虹膜、蜂蜜喙、腮红和金星徽。
+artwork.owl = both(p('M30 34L15 10Q33 10 43 27','milk','8b5a3b',4))+
+  p('M50 20C74 20 87 39 86 63C85 83 70 93 50 93C30 93 15 83 14 63C13 39 26 20 50 20Z','milk','8b5a3b',4)+
+  p('M38 75Q50 66 62 75Q50 88 38 75Z','shell','c0905c',3)+
+  e(33,52,17,19,'shell','9b683c',3)+e(67,52,17,19,'shell','9b683c',3)+
+  dot(33,52,12,'amber','8f4518',3)+dot(67,52,12,'amber','8f4518',3)+
+  dot(33,52,7,'night')+dot(67,52,7,'night')+
+  dot(29,48,3.2,'fffdf2')+dot(63,48,3.2,'fffdf2')+
+  p('M45 64Q50 60 55 64Q55 73 50 77Q45 73 45 64Z','honey','a35e22',3)+
+  both(dot(22,72,6,'blush','d66b73',2))+
+  star(50,84,.18,'gold','b56c1c',3)+
+  line('M36 18Q50 25 64 18','e5c398',3)

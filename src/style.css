@@ -31,6 +31,14 @@ button>*{pointer-events:none}
 .circle .icon{width:69%;height:69%}
 .circle{display:inline-flex}
 .controls .icon{width:72%;height:72%}
+.star-task{position:relative;overflow:visible}
+.star-task .icon{width:62%;height:62%;filter:drop-shadow(0 2px 0 #dcaa5c66)}
+.star-task .star-task-count{
+  position:absolute;right:-5px;bottom:-3px;min-width:clamp(22px,2.3vmin,27px);
+  padding:2px 5px;border:2px solid #fffdf4;border-radius:99px;
+  background:linear-gradient(#3ecbb0,#128e86);color:#fff;box-shadow:0 2px 0 #0c6d69;
+  font:800 max(10px,.62em)/1.15 var(--round);letter-spacing:0;transform:none;
+}
 .profile,.wallet{border-radius:999px;position:relative}
 .profile{height:calc(var(--hud)*1.16);margin-left:calc(var(--hud)*.16);padding:0 calc(var(--hud)*.36) 0 calc(var(--hud)*1.34)}
 .avatar{width:calc(var(--hud)*1.41);height:calc(var(--hud)*1.41);display:grid;place-items:center;border-radius:50%;position:absolute;left:calc(var(--hud)*-.25);top:50%;transform:translateY(-50%);background:linear-gradient(#ffdf73,#ffb344);border:4px solid #fff9dd;box-shadow:0 3px 0 #deb36c,inset 0 3px 3px #ca792d66}

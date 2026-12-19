@@ -23,7 +23,24 @@
 | 昵称与标题 | [profile.js](./src/profile.js)、[title.js](./src/title.js) |
 | 角色外观与模型 | [avatar.js](./src/avatar.js)、[avatarEditor.js](./src/avatarEditor.js)、[characters.js](./src/characters.js) |
 | 家长设置与每日计时 | [parents.js](./src/parents.js)、[playLimit.js](./src/playLimit.js) |
+| 星光时间银行与新手引导 | [starBank.js](./src/starBank.js)、[starBankView.js](./src/starBankView.js)、[onboarding.js](./src/onboarding.js) |
 | 图标与应用清单 | [public 目录](./public/) |
+
+## 项目文档
+
+完整的规约文档在 [docs/README.md](./docs/README.md)，包括：
+
+- [功能描述文档](./docs/01-功能描述文档.md)
+- [策划文档](./docs/02-策划文档.md)
+- [视觉风格约束](./docs/03-视觉风格约束.md)
+- [数值文档](./docs/04-数值文档.md)
+- [技术架构与模块地图](./docs/05-技术架构与模块地图.md)
+- [数据与存档结构](./docs/06-数据与存档结构.md)
+- [音频与朗读](./docs/07-音频与朗读.md)
+- [测试与验收](./docs/08-测试与验收.md)
+- [需求与变更模板](./docs/09-需求与变更模板.md)
+- [GM 工具（测试）](./docs/10-GM工具.md)
+- [AI 协作规范](./docs/11-AI协作规范.md)
 
 ## 本地开发与测试
 
@@ -34,7 +51,7 @@ npm ci
 npm test
 ```
 
-调试场景或界面时，可用 `npm run dev` 启动本地开发服务器。进度、家长设置和计时数据保存在浏览器本地。请使用测试数据，分享代码或反馈问题时请勿附带个人存档、密码或密钥。
+调试场景或界面时，可用 `npm run dev` 启动本地开发服务器。进度、家长设置和计时数据保存在浏览器本地。GM 测试工具已内置在「家长」后台，进入需输入 GM 口令（当前为 `whosyourdaddy`，详见 [docs/10-GM工具.md](./docs/10-GM工具.md)）。请使用测试数据，分享代码或反馈问题时请勿附带个人存档、密码或密钥。
 
 ## 贡献者
 
