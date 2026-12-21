@@ -1,7 +1,7 @@
 // Device-local controls, separate from the child's exportable progress.
 // This is a family setting, not a server-side account or a tamper-proof clock.
-const settingsKey='paw.public.family.v1'
-const clockKey='paw.public.minutes.v1'
+const settingsKey='paw.mod.grade.family.v1'
+const clockKey='paw.mod.grade.minutes.v1'
 const maxMinutes=120
 const minute=60000
 const iterations=100000

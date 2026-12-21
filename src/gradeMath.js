@@ -120,11 +120,28 @@ function arith(parts, pick) {
   return q
 }
 
-const fallbackChoices = ['无法确定', '以上都不对']
+const fallbackChoices = ['无法确定', '都不正确']
+
+// Different spellings of the same fraction, ratio or decimal are not distractors.
+function choiceKey(value) {
+  const ratio = /^(\d+)([:/])(\d+)$/.exec(value)
+  if (ratio) return ratio[2] === ':'
+    ? 'ratio:' + fraction(+ratio[1], +ratio[3])
+    : fraction(+ratio[1], +ratio[3])
+  return /^\d+(?:\.\d+)?$/.test(value) ? String(Number(value)) : value
+}
 
 function text(prompt, answer, wrong, pick) {
   const correct = String(answer)
-  const pool = [...new Set(wrong.map(String))].filter(v => v !== correct && v !== '')
+  const seen = new Set([choiceKey(correct)])
+  const pool = []
+  for (const candidate of wrong.map(String)) {
+    const key = choiceKey(candidate)
+    if (candidate && !seen.has(key)) {
+      seen.add(key)
+      pool.push(candidate)
+    }
+  }
   while (pool.length < 2) {
     const extra = fallbackChoices.find(v => v !== correct && !pool.includes(v))
     if (!extra) break
@@ -165,7 +182,7 @@ const g1a = [
   pick => {
     const pairs = [['魔方', '正方体'], ['数学课本', '长方体'], ['易拉罐', '圆柱'], ['足球', '球']]
     const [thing, shape] = pairs[pick(0, 3)]
-    return text(`${thing}的形状是什么？`, shape, ['正方体', '长方体', '圆柱', '球'].filter(x => x !== shape), pick)
+    return text(`${thing}的形状最像什么？`, shape, ['正方体', '长方体', '圆柱', '球'].filter(x => x !== shape && !(shape === '正方体' && x === '长方体')), pick)
   },
   pick => { const a = pick(6, 10), b = pick(1, 4); return a - b >= 0 ? arith({a, b, op: '-'}, pick) : null },
   pick => { const a = pick(5, 9), b = pick(2, 9); return a + b <= 10 ? null : arith({a, b, op: '+'}, pick) },
@@ -175,7 +192,7 @@ const g1a = [
   },
   pick => {
     const h = pick(1, 12)
-    return text(`钟面上分针指向 12、时针指向 ${h}，现在是几时？`, `${h} 时`, [`${h + 1} 时`, `${Math.max(1, h - 1)} 时`, '12 时'], pick)
+    return text(`钟面上分针指向 12、时针指向 ${h}，现在是几时？`, `${h} 时`, [`${h % 12 + 1} 时`, `${(h + 10) % 12 + 1} 时`], pick)
   },
   pick => {
     const h = pick(1, 9), k = pick(1, 2)
@@ -219,7 +236,7 @@ const g2a = [
     return text(`一个角的大小是 ${deg}°，它是什么角？`, kind, ['锐角', '直角', '钝角', '平角'].filter(x => x !== kind), pick)
   },
   pick => { const a = pick(2, 9), b = pick(2, 9); return arith({a, b, op: '×'}, pick) },
-  pick => text('从正面看一个正方体，看到的是什么图形？', '正方形', ['长方形', '三角形', '圆'], pick),
+  pick => text('正对着正方体的一个面看，看到的是什么图形？', '正方形', ['五边形', '三角形', '圆'], pick),
   pick => { const a = pick(7, 9), b = pick(2, 9); return arith({a, b, op: '×'}, pick) },
   pick => { const h = pick(1, 3); return text(`${h} 时等于多少分？`, h * 60, [h * 100, h * 30, h], pick) },
   pick => {
@@ -306,7 +323,7 @@ const g3b = [
     const item = [['平年 2 月有多少天？', 28], ['闰年 2 月有多少天？', 29], ['大月（如 7 月）有多少天？', 31], ['小月（如 4 月）有多少天？', 30]][pick(0, 3)]
     return text(item[0], item[1], ['28', '29', '30', '31'].filter(x => x !== String(item[1])), pick)
   },
-  pick => { const a = pick(1, 9); return text(`${a} 角等于多少元？`, `0.${a}`, [`${a}`, `0.0${a}`, `${a}.0`], pick) },
+  pick => { const a = pick(1, 9); return text(`${a} 角等于多少元？`, `0.${a}`, [`${a}`, `0.0${a}`, `1.${a}`], pick) },
   pick => {
     const a = pick(2, 4), b = pick(2, 5)
     return text(`${a} 件上衣和 ${b} 条裤子搭配穿，一共有多少种穿法？`, a * b, [a + b, a * b + 1, a * b + 2], pick)
@@ -382,13 +399,13 @@ const g4b = [
   },
   pick => {
     const items = [
-      ['从正面看一个竖直放置的圆柱，看到的是什么图形？', '长方形'],
+      ['圆柱竖直放置，高大于底面直径，从正面看是什么图形？', '长方形'],
       ['从上面看一个正方体，看到的是什么图形？', '正方形'],
       ['从侧面看一个球，看到的是什么图形？', '圆'],
       ['一个长方体正面的长和宽不相等，这个面是什么图形？', '长方形']
     ]
     const [prompt, answer] = items[pick(0, 3)]
-    return text(prompt, answer, ['正方形', '长方形', '三角形', '圆'].filter(x => x !== answer), pick)
+    return text(prompt, answer, ['正方形', '长方形', '三角形', '圆'].filter(x => x !== answer && !(answer === '正方形' && x === '长方形')), pick)
   },
   pick => {
     const items = [
@@ -420,8 +437,8 @@ const g4b = [
       [90, '直角三角形'], [100, '钝角三角形'], [120, '钝角三角形']
     ]
     const [deg, kind] = items[pick(0, items.length - 1)]
-    return text(`三角形中最大的角是 ${deg}°，它是什么三角形？`, kind,
-      ['锐角三角形', '直角三角形', '钝角三角形', '等边三角形'].filter(x => x !== kind), pick)
+    return text(`三角形中最大的角是 ${deg}°，按角分类，它是什么三角形？`, kind,
+      ['锐角三角形', '直角三角形', '钝角三角形'].filter(x => x !== kind), pick)
   },
   pick => {
     if (pick(0, 1)) {
@@ -447,7 +464,7 @@ const g4b = [
   pick => {
     const items = [
       ['正方形有几条对称轴？', '4 条'],
-      ['长方形有几条对称轴？', '2 条'],
+      ['长和宽不等的长方形有几条对称轴？', '2 条'],
       ['等边三角形有几条对称轴？', '3 条'],
       ['圆有多少条对称轴？', '无数条'],
       ['平移后的图形，形状和大小会改变吗？', '不会']
@@ -458,7 +475,7 @@ const g4b = [
     return text(prompt, answer, wrong, pick)
   },
   pick => {
-    const avg = pick(60, 95), d = pick(2, 10)
+    const avg = pick(60, 95), d = pick(2, Math.min(10, 100 - avg))
     return text(`小明三次数学成绩分别是 ${avg - d} 分、${avg} 分、${avg + d} 分，平均是多少分？`, avg,
       [avg + 1, avg - 1, avg + d], pick)
   },
@@ -623,7 +640,7 @@ const g5b = [
     const bases = [[1, 2], [1, 3], [2, 3], [1, 4], [3, 4], [1, 5], [2, 5], [3, 5], [4, 5]]
     const [a, b] = bases[pick(0, bases.length - 1)], k = pick(2, 5)
     return text(`把 ${a * k}/${b * k} 约分成最简分数是多少？`, `${a}/${b}`,
-      [`${a * k}/${b * k}`, `${a + 1}/${b}`, `${a}/${b + 1}`], pick)
+      [fraction(a + 1, b), fraction(a, b + 1), fraction(a, b + 2)], pick)
   },
   pick => {
     const parts = pick(2, 9), each = pick(2, 5)
@@ -633,7 +650,7 @@ const g5b = [
   pick => {
     const b = pick(2, 9), a = pick(1, b - 1)
     return text(`${a} 米长的绳子平均分成 ${b} 段，每段长多少米？（用最简分数表示）`, fraction(a, b),
-      [`${b}/${a}`, `${a}/${b + 1}`, fraction(b, a)], pick)
+      [fraction(b, a), fraction(a, b + 1), fraction(a + 1, b)], pick)
   },
   pick => {
     const den = pick(2, 10)
@@ -650,7 +667,7 @@ const g5b = [
   pick => {
     const d = pick(5, 12), n1 = pick(1, d - 2), n2 = pick(1, d - 1 - n1)
     return text(`${n1}/${d} + ${n2}/${d} 等于多少？（用最简分数表示）`, fraction(n1 + n2, d),
-      [`${n1 + n2}/${d}`, `${n1 + n2 + 1}/${d}`, `${n1 + n2}/${d + 1}`], pick)
+      [fraction(n1 + n2, 2 * d), fraction(n1 + n2 + 1, d), fraction(n1 + n2, d + 1)], pick)
   },
   pick => {
     const d1 = pick(2, 5), d2 = d1 * pick(2, 3), n1 = pick(1, d1 - 1), n2 = pick(1, d2 - 1)
@@ -686,7 +703,7 @@ const g6a = [
   pick => {
     const a = pick(1, 5), b = pick(2, 9), c = pick(1, 5), d = pick(2, 9)
     return text(`${a}/${b} × ${c}/${d} 等于多少？（用最简分数表示）`, fraction(a * c, b * d),
-      [`${a * c}/${b + d}`, `${a + c}/${b * d}`, `${a * c}/${b * d}`], pick)
+      [fraction(a * c, b + d), fraction(a + c, b * d), fraction(a * c + 1, b * d), fraction(a * c, b * d + 1)], pick)
   },
   pick => {
     const pairs = [[2, 3], [3, 4], [2, 5], [3, 5], [4, 5], [3, 7], [5, 6]]
@@ -725,7 +742,7 @@ const g6a = [
   pick => {
     const k = pick(2, 6), a = pick(2, 9), b = pick(2, 9), g = gcd(a, b)
     return text(`化简比：${a * k} : ${b * k} = ?`, `${a / g}:${b / g}`,
-      [`${a}:${b}`, `${b / g}:${a / g}`, `${a * k}:${b * k}`], pick)
+      [`${a / g + 1}:${b / g}`, `${a / g}:${b / g + 1}`, `${b / g}:${a / g}`], pick)
   },
   pick => {
     const a = pick(1, 5)
@@ -780,7 +797,8 @@ const g6a = [
   pick => {
     const n = pick(2, 10)
     if (pick(0, 1)) {
-      return text(`1 + 3 + 5 + … + ${2 * n - 1} 等于多少？`, n * n,
+      const series = n <= 4 ? Array.from({length: n}, (_, i) => 2 * i + 1).join(' + ') : `1 + 3 + 5 + … + ${2 * n - 1}`
+      return text(`${series} 等于多少？`, n * n,
         [n * (n + 1), n * n + 1, n * n - n], pick)
     }
     return text(`第 ${n} 个三角形数是多少？`, n * (n + 1) / 2,
@@ -830,7 +848,7 @@ const g6b = [
   },
   pick => {
     const principal = pick(1, 10) * 100, rate = [2, 3, 4, 5][pick(0, 3)], interest = principal * rate * 2 / 100
-    return text(`本金 ${principal} 元，年利率 ${rate}%，存 2 年，到期利息是多少元？`, interest,
+    return text(`本金 ${principal} 元，年利率 ${rate}%，按单利存 2 年，到期利息是多少元？`, interest,
       [principal * rate / 100, interest + principal, interest + 10], pick)
   },
   pick => {
