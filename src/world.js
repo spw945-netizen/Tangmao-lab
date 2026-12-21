@@ -1,3 +1,4 @@
+import {boatHome,steer,advance,WATER_Y} from './seaPlay.js'
 import * as T from 'three'
 import {createPlaytime} from './playtime.js'
 import {island} from './island.js'
@@ -40,7 +41,7 @@ const targets=[
   ['mermaid',mermaidSite[0],1.23,mermaidSite[1],1.92,1.77],
   ['fishing',-4.48,1.46,7.65,1.08,1.66],
   ['dig',12,.75,5.6,1.42,1.12],
-  ['fishing',-11,.16,6.54,1.49,1.57],['fishing',-7.851,.44,6.94,1.27,1.12],
+  ['fishing',-11,.16,6.54,1.49,1.57],['boat',boatHome.x,.65,boatHome.z,1.27,1.12],
   ['captain',captainSite[0],1.2,captainSite[1],1.01,1.29],
   ['captain',shipSite[0],1.70,shipSite[1],3.05,2.45],
   ['mist',-28,1.57,-16.32,.61,.68],['mist',-31.4,.55,-14.95,2.24,2.62]
@@ -182,6 +183,69 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
       sailing=cruise(scene,pirate.ship,girl,pet,elapsed,done)
       shadowGirl.visible=shadowDog.visible=ring.visible=false
     }
+  }
+  let boating=null
+  // 航行水波纹：只在船尾生成、扩散、淡出，静止或靠岸时不显示。
+  const boatWake=[]
+  for(let i=0;i<7;i++){
+    const ripple=mesh(scene,new T.RingGeometry(.86,1,32),
+      new T.MeshBasicMaterial({color:0xe9ffff,transparent:true,opacity:.5,depthWrite:false}))
+    ripple.rotation.x=-Math.PI/2
+    ripple.visible=false
+    boatWake.push(ripple)
+  }
+  function wakeFrame(ship,heading,speed){
+    const active=!!boating&&speed>0
+    const fx=Math.cos(heading),fz=Math.sin(heading)
+    for(let i=0;i<boatWake.length;i++){
+      const ripple=boatWake[i]
+      if(!active){ripple.visible=false;continue}
+      const age=(elapsed*.78+i/boatWake.length)%1
+      // 船尾：从船体中心沿船头反方向后退，再沿右向量左右交错散开。
+      const back=1.02+age*1.72,side=(i%2?1:-1)*(.14+age*.46)
+      ripple.position.set(ship.position.x-fx*back-fz*side,-.286,ship.position.z-fz*back+fx*side)
+      const r=.3+age*1.18
+      ripple.scale.set(r,r*.62,1)
+      ripple.material.opacity=.46-.42*age
+      ripple.visible=true
+    }
+  }
+  function setBoating(active){
+    if(active&&!boating){
+      stopTrick()
+      move=null
+      boating={...boatHome,target:null}
+      shadowGirl.visible=shadowDog.visible=ring.visible=false
+      harbor.boat.scale.setScalar(1.18)
+    }else if(!active&&boating){
+      boating=null
+      harbor.boat.scale.setScalar(1)
+      for(const ripple of boatWake)ripple.visible=false
+      const [x,z]=places.harbor.land
+      for(const [model,off,k] of [[girl,0,1.147],[pet,1.12,1.38]]){
+        model.position.set(x+off,floorAt(x+off,z),z)
+        model.rotation.set(0,.08,0)
+        model.scale.setScalar(k)
+      }
+      shadowGirl.visible=true
+      shadowDog.visible=accompanies
+      focusX=x+.656;focusZ=z-1.34
+    }
+  }
+  function boatingFrame(dt){
+    const moving=advance(boating,dt)
+    harbor(elapsed,false,bridgeOpen,dark,boating)
+    const ship=harbor.boat
+    // 乘客随船身俯仰和摇摆，面朝镜头。留在家中的宠物保持隐藏。
+    const rider=(model,offset,scale)=>{
+      model.position.set(offset,.39,.29).multiply(ship.scale).applyQuaternion(ship.quaternion).add(ship.position)
+      model.scale.setScalar(scale)
+      model.rotation.set(0,0,0)
+      model.userData.update(elapsed,false,elapsed<happyUntil)
+    }
+    rider(girl,-.47,.76)
+    if(accompanies)rider(pet,.49,.82)
+    wakeFrame(ship,boating.heading,moving?1:0)
   }
   let appleLeft=3,woodLeft=3
   function updateTrees(a,w){appleLeft=a;woodLeft=w}
@@ -438,7 +502,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   }
   function projection(){
     const visitWidth=T.MathUtils.lerp(homeWidth,Math.max(6.1,aspect*5.94),wishing?.zoom||0)
-    const width=sailing?Math.max(10,aspect*9):trail.target?Math.max(9.66,aspect*8.3):atlas?Math.max(61,aspect*40):fishing?Math.max(7.92,aspect*7.35):swimming?Math.max(11.86,aspect*9.96):digging?Math.max(11.56,aspect*7.79):visitWidth*(1-.31*(trick?.zoom||0))
+    const width=boating?Math.max(12.4,aspect*10.2):sailing?Math.max(10,aspect*9):trail.target?Math.max(9.66,aspect*8.3):atlas?Math.max(61,aspect*40):fishing?Math.max(7.92,aspect*7.35):swimming?Math.max(11.86,aspect*9.96):digging?Math.max(11.56,aspect*7.79):visitWidth*(1-.31*(trick?.zoom||0))
     if(width!==ww){
       ww=width;hh=ww/aspect
       Object.assign(camera,{left:-ww/2,right:ww/2,top:hh/2,bottom:-hh/2})
@@ -467,6 +531,12 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(pickRay.intersectObject(girl,true).length)return 'girl'
   }
   function input(ev){
+    if(paused)return
+    if(boating){
+      const [x,z]=toFloor(ev.clientX,ev.clientY)
+      steer(boating,x,z+WATER_Y*cos/sin)
+      return
+    }
     if(inside||ocean||far||sailing||play||wishing||trail.target||intro||atlas||swimming||digging||fishing)return
     const x=ev.clientX,y=ev.clientY
     function hit(a,b,c,w,h){
@@ -477,6 +547,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(hit(girl.position.x,1.33,girl.position.z,.762,1.086))return onTap('girl')
     // Only the visible soil, plants, water and mushroom characters are active.
     pickRay.setFromCamera({x:2*x/W-1,y:1-2*y/H},camera)
+    if(harbor.hitBoat(pickRay))return onTap('boat')
     if(pool.hit(pickRay))return onTap('pool')
     if(farm.hit(pickRay))return onTap('field')
     if(night&&harbor.hitLighthouse(pickRay))return onTap('lighthouse',ev)
@@ -603,17 +674,19 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(ocean){ocean.draw(renderer,elapsed,W,H,depth);return}
     if(inside){inside.draw(renderer,elapsed,W,H);return}
     lighting(dt)
-    tracks.update(t*.001,!digging&&!swimming&&!fishing&&!atlas&&!sailing)
+    tracks.update(t*.001,!digging&&!swimming&&!fishing&&!atlas&&!sailing&&!boating)
     coast(elapsed)
     if(digging)digging.since+=dt
-    harbor(elapsed,fishing,bridgeOpen,dark);forest(elapsed,woodLeft);glade(elapsed);apple(elapsed,appleLeft);pool(elapsed,swimming,dark);beach(elapsed,digging);farm(plotsNow,elapsed)
+    if(boating)boatingFrame(dt)
+    else harbor(elapsed,fishing,bridgeOpen,dark)
+    forest(elapsed,woodLeft);glade(elapsed);apple(elapsed,appleLeft);pool(elapsed,swimming,dark);beach(elapsed,digging);farm(plotsNow,elapsed)
     pirate(elapsed,fishing,night)
     mermaid(elapsed,night)
-    if(sailing){
-      sailing.update(elapsed)
-      if(sailing){
+    if(sailing||boating){
+      sailing?.update(elapsed)
+      if(sailing||boating){
         treeFade(dt,sin,cos,null,null)
-        const boat=pirate.ship.position
+        const boat=(boating?harbor.boat:pirate.ship).position
         gulls(elapsed,dt,boat,null)
         focusX=boat.x;focusZ=boat.z-2.35
         projection();cameraPose()
@@ -720,7 +793,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   }
   requestAnimationFrame(frame)
   return {refreshPlayer,setPaused,setNight,setPet,setHome,walkInside:(x,y)=>inside?.walk(x,y),showPet,celebrate,pat,startPlay,petAt:(x,y)=>far?far.petAt(x,y):inside?.petAt(x,y),moveTo,updateGarden,project,setFishing,
-    startPrayer,seekElf,greetElf,updateTrees,actorBehindTree,setSailing,setOcean,
+    startPrayer,seekElf,greetElf,updateTrees,actorBehindTree,setSailing,setBoating,setOcean,
     startFar,stopFar,walkFar:(x,y)=>far?.walk(x,y),seekStar:()=>far?.findStar(),openBridge:open=>{bridgeOpen=open},
     setTrail(k){trail.stage(k,elapsed)},
     setAtlas(value){atlas=value},

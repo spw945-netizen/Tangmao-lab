@@ -30,7 +30,7 @@ function nearby(area,s,night){
   if(area==='fountain')items=s.blessing.surprise?hereButton('pray','starwing','找宝藏'):
     s.blessing.date===today()?hereButton('pray','check','已祈福'):hereButton('pray','fountain','祈福')
   if(!night&&area==='shipyard')items=hereButton('captain','ship','海盗爷爷')
-  if(area==='harbor')items=hereButton('fishing','fish','钓鱼')
+  if(area==='harbor')items=hereButton('fishing','fish','钓鱼')+hereButton('boat','ship','小帆船')
   if(!night&&area==='cove')items=hereButton('mermaid','mermaid','海底世界')
   if(area==='beach')items=hereButton('dig','shovel','挖蛤蜊')+hereButton('basket','basket','食材篮')
   if(area==='mist')items=playerRank(s).level>=30?hereButton('mist','islands','岛外世界'):hereButton('mist','lock','雾桥')

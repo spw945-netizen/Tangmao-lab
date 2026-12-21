@@ -521,11 +521,18 @@ export function buildHarbor(scene) {
   const boat=sailboat(), float=buoy(), fog=cloudBank(),signs=bridgeSigns(scene)
   const nightMix=seaNight(scene),beacon=lighthouse(scene)
   scene.add(jetty(false),jetty(true),boatyard(),boat,float,fog)
-  function updateHarbor(t,fishing,open=false,night=0) {
+  // boatPose 由出海航行模式提供：{x,z,heading,y}。提供时跳过码头停泊的自动浮动。
+  function updateHarbor(t,fishing,open=false,night=0,boatPose=null) {
     nightMix.value=T.MathUtils.clamp(night,0,1)
     beacon(t,nightMix.value)
-    boat.position.set(-7.851,-.319+.037*Math.sin(t*1.832),6.93+.035*Math.cos(t*1.572))
-    boat.rotation.set(.031*Math.cos(t*1.751),-.307+.018*Math.sin(t*.64),.037*Math.sin(t*1.411))
+    if(boatPose){
+      boat.position.set(boatPose.x,(boatPose.y??-.319)+.037*Math.sin(t*1.832),boatPose.z)
+      // 船头局部 +x 对齐世界角度 heading：模型绕 Y 旋转 -heading。
+      boat.rotation.set(.031*Math.cos(t*1.751),-(boatPose.heading??.307),.037*Math.sin(t*1.411))
+    }else{
+      boat.position.set(-7.851,-.319+.037*Math.sin(t*1.832),6.93+.035*Math.cos(t*1.572))
+      boat.rotation.set(.031*Math.cos(t*1.751),-.307+.018*Math.sin(t*.64),.037*Math.sin(t*1.411))
+    }
     float.position.set(-13.361+.04*Math.cos(t*1.058),-.302+.043*Math.sin(t*2.231),6.172)
     float.rotation.set(.135*Math.cos(t*1.933),t*.41,.152*Math.sin(t*1.608))
     fog.visible=!open
@@ -534,5 +541,8 @@ export function buildHarbor(scene) {
   }
   updateHarbor(0)
   updateHarbor.hitLighthouse=beacon.hit
+  updateHarbor.boat=boat
+  // 点击船体（帆 / 船身）检测：用于码头旁边的小船交互入口。
+  updateHarbor.hitBoat=ray=>ray.intersectObject(boat,true).length>0
   return updateHarbor
 }

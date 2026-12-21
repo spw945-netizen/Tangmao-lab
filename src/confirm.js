@@ -16,6 +16,7 @@ export function confirmation(s,act,k,page){
     }
     case 'resetReef':return ['swap','重新开始这一关？','要重新开始这一关吗？','重新开始']
     case 'math':if(page!=='math')return ['book','开始答题？','要开始答题吗？'];break
+    case 'boat':return ['ship','开小帆船出海？','点海面航行，点返航回到码头。','出发']
     case 'fishing':return ['fish','去钓数字小鱼？','要去钓数字小鱼吗？']
     case 'dig':return ['shovel','去挖蛤蜊？','要在沙滩挖蛤蜊吗？']
     case 'repeat':if(page==='dig')return ['shovel','再挖一次？','要再挖一次吗？'];break

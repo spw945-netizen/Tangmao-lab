@@ -1,3 +1,4 @@
+import {sailingSaveKey as key} from './seaPlay.js'
 import {nameOf,islandName,normalizeProfile} from './profile.js'
 import {setAvatar} from './avatar.js'
 import {openAvatarEditor} from './avatarEditor.js'
@@ -31,7 +32,7 @@ import {atlas,alignMap,alignLand,alignDoors,alignNeighbors,floatingControls} fro
 import {seaside} from './seaside.js'
 import {makeWorld} from './world.js'
 import {play,say,unlockAudio,hush,setMusicScene,configureAudio,playingAudio} from './sound.js'
-import {pray,catchButterfly,treasureValues,sellTreasure,key,animals,names,gear,toys,cans,login,ingredients,gather,remainingHarvest,newGame,validate,buy,adopt,buyShip,startCooking,finishCooking,redeemInvitation,startGroveRound,feed,love,garden,cropLeft,cropQuestion,answerCrop,fishingLeft,answerFishing,question,answer,give,today,waterAll,hint,canGoOut,moodValue,playWithToy,playerRank,addXp,dailyStatus,rewardLimits} from './game.js'
+import {pray,catchButterfly,treasureValues,sellTreasure,animals,names,gear,toys,cans,login,ingredients,gather,remainingHarvest,newGame,validate,buy,adopt,buyShip,startCooking,finishCooking,redeemInvitation,startGroveRound,feed,love,garden,cropLeft,cropQuestion,answerCrop,fishingLeft,answerFishing,question,answer,give,today,waterAll,hint,canGoOut,moodValue,playWithToy,playerRank,addXp,dailyStatus,rewardLimits} from './game.js'
 import {i,ib,button,hud,makePanel,growthTime,gardenTip,noCropQuiz,skillSpeech,fishing} from './views.js'
 
 const $=sel=>document.querySelector(sel)
@@ -190,6 +191,7 @@ function show(pageName='',section='',speak=true){
   const current=page
   if(current==='far')world.stopFar()
   if(current==='sailing')world.setSailing(null)
+  if(current==='boat'&&pageName!=='boat')world.setBoating(false)
   if(current==='trail'){world.setTrail(-1);trailIndex=-1}
   if(current!==pageName)hush()
   page=pageName
@@ -241,6 +243,15 @@ function show(pageName='',section='',speak=true){
       if(all){addXp(s,10);commit();burst('star',17)}
     })
     say(read)
+    return
+  }
+  if(page==='boat'){
+    dialog.innerHTML='';world.showPet(null)
+    game.dataset.mode='sailing'
+    action.innerHTML='<div class="home-exit">'+button('exit',i('ship')+'返航','big small','返回码头')+'</div>'
+    world.setBoating(true)
+    read='点海面，驾驶小帆船！'
+    message('点海面自由航行','ship',2400,read)
     return
   }
   if(page==='sailing'){
@@ -701,7 +712,7 @@ function meetElf(){
 }
 function backup(){
   const a=document.createElement('a')
-  a.download='爪爪岛-'+today()+'.json'
+  a.download='爪爪岛-小帆船Mod-'+today()+'.json'
   a.href=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'}))
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)
 }
@@ -851,6 +862,7 @@ function run(value,confirmed=false){
         say('海盗船是你的啦！带上伙伴，出海兜兜风吧！')
       }
       break
+    case 'boat':if(!page)show('boat');break
     case 'sail':if(s.ownsShip&&page==='captain')show('sailing');break
     case 'elf':meetElf();break
     case 'mushrooms':
@@ -961,6 +973,7 @@ function run(value,confirmed=false){
       else if(!canGoOut(companion()))message(companion().name+'饿了，留在家里休息','satiety',2800,'伙伴饿啦，回家喂点好吃的吧！')
       break
     case 'exit':
+      if(page==='boat'){show();message('小帆船已靠岸','ship',1750);break}
       if(page==='far')show(sub==='kingdom'&&!night?'library':'')
       else if(page==='reef')show('ocean')
       else if(page==='cropQuiz')show('garden','',false)

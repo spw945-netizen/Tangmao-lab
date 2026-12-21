@@ -1,6 +1,8 @@
-# 爪爪岛
+# 爪爪岛 · 小帆船自由航行 Mod
 
-**公开版 v0.9.0 · 亲子编程学习示例**
+**基于公开版 v0.9.0 的非官方可选 Mod · 亲子编程学习示例**
+
+本版单独提取 [@Ray512512 的 PR #3](https://github.com/spw945-netizen/Tangmao-lab/pull/3) 中的小帆船航行。操作方法、存档和调试说明见 [MOD.md](./MOD.md)。
 
 本项目分享源码的目的仅为学习、研究与技术交流。当前版本只提供源代码，不提供成品游戏、在线试玩或运营服务。使用者需自行搭建开发环境、安装依赖并从源码编译运行。根目录的 `index.html` 是 Vite 开发入口，双击无法直接运行游戏。
 
@@ -34,9 +36,11 @@ npm ci
 npm test
 ```
 
-调试场景或界面时，可用 `npm run dev` 启动本地开发服务器。进度、家长设置和计时数据保存在浏览器本地。请使用测试数据，分享代码或反馈问题时请勿附带个人存档、密码或密钥。
+调试场景或界面时，可用 `npm run dev -- --port 5189 --strictPort` 启动本地开发服务器。进度、家长设置和计时数据保存在浏览器本地。请使用测试数据，分享代码或反馈问题时请勿附带个人存档、密码或密钥。
 
 ## 贡献者
+
+- [@Ray512512](https://github.com/Ray512512) 贡献小帆船模型控制、乘船和航行水波方案。本 Mod 沿用 v0.9.0 的海岸和奖励规则。
 
 - [@ball-17](https://github.com/ball-17)：修复 iPad 横屏后游戏画面可能变形的问题（[PR #1](https://github.com/spw945-netizen/Tangmao-lab/pull/1)，已合入原版）。
 - [@snowdream1985](https://github.com/snowdream1985)：贡献小学一至六年级分学期题库（[PR #2](https://github.com/spw945-netizen/Tangmao-lab/pull/2)，收录至独立 Mod，未合入原版）。
