@@ -7,6 +7,7 @@ import {icon} from './icons.js'
 import {unicornCost} from './game.js'
 import {animals,names,treasureValues,crops,cropLeft,snacks,cans,meals,toys,gear,equips,equipSlots,ingredients,resources,cost,shipPrice,recipes,cookSeconds,levels,today,playerRank,xpLimit,xpThresholds,skillCost,foodFullness,foodMood,toyXp,toyMood,moodValue,hungry,canGoOut,canSkill,skills,dailyStatus,fishingLeft,rewardLimits} from './game.js'
 import {readQuestion} from './math.js'
+import {deepUnlocked} from './deepSea.js'
 
 export const i=icon
 export function button(act,content,cls='',label='',disabled=false,attrs=''){
@@ -54,8 +55,7 @@ function skillList(s){
 function milestones(s){
   const r=playerRank(s)
   const head='<div class="rank-summary">'+i('player')+'<div><b>'+nameOf(s)+'</b>'+levelTag(r.level)+'<span>总经验 '+r.xp+'</span></div>'+experience(r,true)+'</div>'
-  const list=[[10,'mermaid','海底世界','go:cove','北岸找美人鱼'],[20,'portal','精灵王国','go:woods',s.mushroom.invitation?'树屋二楼 · 已有邀请函':'树屋二楼 · 需要邀请函'],[30,'islands','岛外世界','go:mist','从西边的桥出发']].map(([n,ico,title,go,where])=>{
-    const known=r.level>=n&&(n!==20||s.mushroom.invitation)
+  const list=[[10,'mermaid','海底世界','go:cove','北岸找美人鱼',r.level>=10],[20,'portal','精灵王国','go:woods',s.mushroom.invitation?'树屋二楼 · 已有邀请函':'树屋二楼 · 需要邀请函',r.level>=20&&s.mushroom.invitation],[30,'islands','岛外世界','go:mist','从西边的桥出发',r.level>=30],[30,'whale','深海秘境','go:deep',s.reefStars>0?'东滩海沟 · 海底谜题已解开':'东滩海沟 · 先解开一个美人鱼谜题',deepUnlocked(r.level,s.reefStars)]].map(([n,ico,title,go,where,known])=>{
     return button(go,'<span class="skill-icon">'+i(ico)+'</span><span class="skill-detail"><b>'+n+' 级 · '+title+'</b><span>'+where+'</span></span><span class="skill-state">'+i(known?'check':'lock')+xpThresholds[n-1]+' 经验</span>'+i('map'),'skill-row '+(known?'learned':''))
   })
   return head+'<div class="skills">'+list.join('')+'</div><div class="details">今天的经验 '+s.xpDay.count+' / '+xpLimit+'<br>答题 +5　喂食 +10　小游戏 +10　玩具 +5～10</div>'+row(big('skills','paw','伙伴本领','small gold'))

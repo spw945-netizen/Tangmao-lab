@@ -1,14 +1,15 @@
 import {i,ib,button} from './views.js'
 import {places,region,treeSites} from './journey.js'
 import {remainingHarvest,playerRank,today,canGoOut} from './game.js'
+import {deepUnlocked} from './deepSea.js'
 import {starBankDoor} from './terrain.js'
 
 export function atlas(s,night=false){
   const markers=Object.entries(places).map(([k,p])=>{
     const prize=k==='fountain'&&s.blessing.surprise?'<small>'+i('starwing')+'</small>':''
-    const open=k==='mist'&&playerRank(s).level>=30,cove=night&&k==='cove'
-    const name=open?'岛外':cove?'礁石':p.name
-    return button('go:'+k,i(open?'islands':cove?'shell':p.icon)+'<b>'+name+'</b>'+prize,'map-pin at-'+k,'前往'+name)
+    const open=k==='mist'&&playerRank(s).level>=30,cove=night&&k==='cove',deep=k==='deep'&&deepUnlocked(playerRank(s).level,s.reefStars)
+    const name=open?'岛外':cove?'礁石':deep?'深海':p.name
+    return button('go:'+k,i(open?'islands':cove?'shell':k==='deep'?(deep?'whale':'lock'):p.icon)+'<b>'+name+'</b>'+prize,'map-pin at-'+k,'前往'+name)
   }).join('')
   const find=night?'':button('seekElf',i('elf')+'找绿树叶','seek-elf')
   return '<div class="route atlas-top">'+i('map')+'<b>小岛地图</b>'+find+ib('exit','close','收起地图')+'</div>'+markers+'<div class="you">'+i(canGoOut(s.friends[s.active])?s.active:'player')+'</div>'
@@ -37,6 +38,7 @@ function nearby(area,s,night){
   if(area==='harbor')items=hereButton('fishing','fish','钓鱼')
   if(!night&&area==='cove')items=hereButton('mermaid','mermaid','海底世界')
   if(area==='beach')items=hereButton('dig','shovel','挖蛤蜊')+hereButton('basket','basket','食材篮')+(night?'':hereButton('dave','goggles','潜水员戴夫'))
+  if(area==='deep')items=deepUnlocked(playerRank(s).level,s.reefStars)?hereButton('deep','whale','深海秘境'):hereButton('deep','lock','深海秘境')
   if(area==='bank')items=hereButton('door:bank','bank','进入星光时间银行')
   if(area==='paper')items=hereButton('door:paper','paper','进入纸艺工坊')
   if(area==='mist')items=playerRank(s).level>=30?hereButton('mist','islands','岛外世界'):hereButton('mist','lock','雾桥')

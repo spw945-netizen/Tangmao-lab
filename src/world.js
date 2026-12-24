@@ -17,6 +17,7 @@ import {makeFarWorld} from './farWorld.js'
 import {makeStarPalace} from './starPalace.js'
 import {buildFireflies} from './fireflies.js'
 import {makeOceanWorld} from './oceanWorld.js'
+import {makeDeepSeaWorld,buildDeepGate} from './deepSeaWorld.js'
 import {buildMermaid,mermaidSite} from './mermaid.js'
 import {buildFootprints,sandAt} from './footprints.js'
 import {buildGulls} from './gulls.js'
@@ -52,6 +53,9 @@ const targets=[
   ['captain',shipSite[0],1.70,shipSite[1],3.05,2.45],
   ['mist',-28,1.57,-16.32,.61,.68],['mist',-31.4,.55,-14.95,2.24,2.62]
 ]
+// The trench mouth is deliberately not a tap target: walking up to it offers the
+// little 「深海秘境」 action button at the bottom, and only that button asks
+// whether to dive, so a stray tap on the swirl never opens the gate.
 function lights(scene,shadow){
   const sky=new T.HemisphereLight(0xfffbf5,0xffdfc3,1.516)
   const sun=new T.DirectionalLight(0xfff0d1,2.176)
@@ -195,8 +199,9 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   const treeFade=buildTreeFade(scene)
   const pirate=buildPirateShip(scene),gulls=buildGulls(scene),mermaid=buildMermaid(scene)
   const guide=makeDiver(scene)
+  const deepGate=buildDeepGate(scene)
   let dive=null,atDiver=false
-  let ocean=null,depth=-1,far=null,bridgeOpen=false
+  let ocean=null,depth=-1,far=null,deepWorld=null,bridgeOpen=false
   function startFar(id,s,onStar,quest){
     const friend=s.friends[s.active],petId=accompanies?s.active:null,outfit=friend.outfit
     far=id==='palace'?makeStarPalace(petId,outfit,s.kingdom.blooms,quest.onBloom)
@@ -208,6 +213,10 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     depth=index
     if(index>=0&&!ocean)ocean=makeOceanWorld()
     if(index<0&&ocean){ocean.dispose();ocean=null}
+  }
+  function setDeep(on){
+    if(on&&!deepWorld)deepWorld=makeDeepSeaWorld()
+    if(!on&&deepWorld){deepWorld.dispose();deepWorld=null}
   }
   let sailing=null
   function setSailing(done){
@@ -580,7 +589,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(pickRay.intersectObject(girl,true).length)return 'girl'
   }
   function input(ev){
-    if(inside||ocean||dive||far||sailing||play||wishing||trail.target||intro||atlas||swimming||digging||fishing)return
+    if(inside||ocean||deepWorld||dive||far||sailing||play||wishing||trail.target||intro||atlas||swimming||digging||fishing)return
     const x=ev.clientX,y=ev.clientY
     function hit(a,b,c,w,h){
       const [u,v]=project(a,b,c)
@@ -716,13 +725,14 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(far){far.draw(renderer,elapsed,W,H);return}
     if(dive){dive.draw(renderer,dt,W,H);return}
     if(ocean){ocean.draw(renderer,elapsed,W,H,depth);return}
+    if(deepWorld){deepWorld.draw(renderer,elapsed,W,H);return}
     if(inside){inside.draw(renderer,elapsed,W,H);return}
     lighting(dt)
     starBank.update(elapsed,dark)
     tracks.update(t*.001,!digging&&!swimming&&!fishing&&!atlas&&!sailing)
     coast(elapsed)
     if(digging)digging.since+=dt
-    harbor(elapsed,fishing,bridgeOpen,dark);forest(elapsed,woodLeft);glade(elapsed);apple(elapsed,appleLeft);pool(elapsed,swimming,dark);beach(elapsed,digging);farm(plotsNow,elapsed)
+    harbor(elapsed,fishing,bridgeOpen,dark);forest(elapsed,woodLeft);glade(elapsed);apple(elapsed,appleLeft);pool(elapsed,swimming,dark);beach(elapsed,digging);farm(plotsNow,elapsed);deepGate(elapsed)
     pirate(elapsed,fishing,night)
     mermaid(elapsed,night)
     guide.update(elapsed,night||!!digging)
@@ -893,7 +903,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   return {refreshPlayer,setPaused,setNight,setPet,setHome,setPaperMate,setWild,clearWild,cheerWild,walkInside:(x,y)=>inside?.walk(x,y),showPet,celebrate,pat,startPlay,petAt:(x,y)=>far?far.petAt(x,y):inside?.petAt(x,y),moveTo,updateGarden,project,setFishing,
     wakeOwl:()=>inside?.wakeOwl?.(),
     nudgeOwl:()=>inside?.nudgeOwl?.(),
-    startPrayer,seekElf,greetElf,updateTrees,actorBehindTree,setSailing,setOcean,
+    startPrayer,seekElf,greetElf,updateTrees,actorBehindTree,setSailing,setOcean,setDeep,setDeepCatch:ids=>deepWorld?.setCatchables(ids),
     startFar,stopFar,walkFar:(x,y)=>far?.walk(x,y),seekStar:()=>far?.findStar(),openBridge:open=>{bridgeOpen=open},
     setTrail(k){trail.stage(k,elapsed)},
     setAtlas(value){atlas=value},

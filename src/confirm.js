@@ -15,6 +15,7 @@ export function confirmation(s,act,k,page){
       if(place)return [['clam','ship','amethyst'][index],place+' · 开始解谜？','要去'+place+'解谜吗？']
       break
     }
+    case 'deep':return ['whale','去深海秘境？','要潜进深海秘境，认识海洋动物吗？','出发']
     case 'resetReef':return ['swap','重新开始这一关？','要重新开始这一关吗？','重新开始']
     case 'math':if(page!=='math')return ['book','开始答题？','要开始答题吗？'];break
     case 'fishing':return ['fish','去钓数字小鱼？','要去钓数字小鱼吗？']

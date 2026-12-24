@@ -6,6 +6,7 @@ import {validBoard,validLegacyBoard,linkLevels,isCleared,findPair} from './link.
 import {createStarBank,validateStarBank} from './starBank.js'
 import {newPaperState,normalizePaper} from './paper.js'
 import {newBrawlState,normalizeBrawl} from './brawl.js'
+import {newDeepState,normalizeDeep} from './deepSea.js'
 
 // Keep the release slot stable across updates. Trial saves stay in their original slot.
 export const key='paw-island.community.v1'
@@ -177,7 +178,8 @@ export function newGame(){
     // 星光时间银行属于孩子数据，随主存档导出/导入；设备本地的兑换/截止/PIN 不在其中。
     starBank:createStarBank({date:today()}),
     paper:newPaperState(),
-    brawl:newBrawlState()
+    brawl:newBrawlState(),
+    deep:newDeepState()
   }
 }
 
@@ -386,6 +388,7 @@ export function validate(state){
   state.profile=normalizeProfile(state.profile)
   state.paper=normalizePaper(state.paper)
   state.brawl=normalizeBrawl(state.brawl)
+  state.deep=normalizeDeep(state.deep)
   const fields=newGame()
   for(const k of Object.keys(state))if(!Object.hasOwn(fields,k))delete state[k]
   return state

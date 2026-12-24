@@ -5,6 +5,10 @@ import {gladeSite} from './mushroomGlade.js'
 import {appleTree} from './appletree.js'
 
 export const mathChest=[-3.15,3.17]
+// The trench mouth sits on the south-east corner of the beach, clear of the
+// diver, the clam pits and the star bank path. The radius is the offer zone:
+// walk into it and the little 「深海秘境」 button appears below.
+export const deepEntrance=[23,8.4,2.4]
 export const treeSites={
   apple:{tree:appleTree,land:[11.69,-3.24],label:'摘苹果',w:2.33,y:1.61,h:2.12},
   wood:{tree:woodTree,land:[woodTree[0]+1.54,woodTree[1]+2.48],label:'摇树捡木头',w:2.67,y:2.03,h:3.37}
@@ -24,7 +28,8 @@ export const places={
   // the map pin still floats above the headland lawn, clear of garden/beach.
   bank:{name:'星光时间银行',icon:'bank',land:starBankLand,point:[22.3,5.1,.6],line:'星光时间银行到啦！点门进去，看看今天的星光任务吧！'},
   mist:{name:'雾桥',icon:'lock',land:[-29.5,-14.9],point:[-25.5,.4,westBridge.z],line:'桥的那头都是雾，等雾散了再来吧。'},
-  paper:{name:'纸艺工坊',icon:'paper',land:[14.15,1.9],point:[13.5,1.5,0],line:'纸艺工坊到啦！点小屋的门进去折纸吧！'}
+  paper:{name:'纸艺工坊',icon:'paper',land:[14.15,1.9],point:[13.5,1.5,0],line:'纸艺工坊到啦！点小屋的门进去折纸吧！'},
+  deep:{name:'海沟',icon:'whale',land:[21.6,9.6],point:[23,.4,8.2],line:'到海沟啦！点下面的深海秘境按钮，潜入海里吧！'}
 }
 export function region(x,z){
   if(Math.hypot(x-spring[0],z-spring[1])<4.1)return 'fountain'
@@ -37,6 +42,7 @@ export function region(x,z){
   if(onBankLawn(x,z))return 'bank'
   if(x>11.7&&x<16.3&&z>-2.2&&z<2.1)return 'paper'
   if(x>8&&z<1.44)return 'garden'
+  if(Math.hypot(x-deepEntrance[0],z-deepEntrance[1])<deepEntrance[2])return 'deep'
   if(x>7.41&&z>=1.44)return 'beach'
   return 'plaza'
 }
@@ -50,7 +56,7 @@ export const trees=[
   [-22,-9.97,.79],[-21.21,-13.49,.83],[-22.7,-18.4,1],[-20.59,-20.17,.87],[-18.86,-24.18,.74],
   [21.39,-5.89,.8],[22.44,-9.08,1],[21.93,-12.87,.9],[23.77,-16.74,1.01],[20.94,-19.5,.88],[19.7,-22.78,.95]
 ]
-const disks=[[...gladeSite,1.06],[...appleTree,.93],[...spring,2.13],...forestObstacles,...trees,[...mathChest,1.047],[-5.99,-.37,.46],[-.86,-2.64,.46],[-13.96,-1.2,1.38],[10.7,-10.5,1.43],[15.69,-10,.56],[15.0,5.6,1.15],[9.72,3.52,.41],[16.16,.64,.59],[14.67,-25.88,1],[3.54,-25.21,.58],[16.75,-25.04,.6]]
+const disks=[[...gladeSite,1.06],[...appleTree,.93],[...spring,2.13],[deepEntrance[0],deepEntrance[1],1.62],...forestObstacles,...trees,[...mathChest,1.047],[-5.99,-.37,.46],[-.86,-2.64,.46],[-13.96,-1.2,1.38],[10.7,-10.5,1.43],[15.69,-10,.56],[15.0,5.6,1.15],[9.72,3.52,.41],[16.16,.64,.59],[14.67,-25.88,1],[3.54,-25.21,.58],[16.75,-25.04,.6]]
 const blocks=[
  [-7.11,-2,-5.24,-.78],[2.1,7.4,-5.3,-.78],
  [3.94,16.06,-25.4,-16.36],[4.1,5.96,-26.79,-24.42],[2.29,4.2,-23.1,-19.19],[15.85,18.1,-22.94,-16.58],

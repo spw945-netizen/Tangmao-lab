@@ -30,6 +30,9 @@ import {petTouch} from './petTouch.js'
 import {toyBox,touchLine,sadLine} from './toybox.js'
 import {oceanSpots} from './oceanWorld.js'
 import {oceanMenu,alignOcean,startReef} from './reefView.js'
+import './deepSea.css'
+import {startDeep,alignDeep} from './deepSeaUI.js'
+import {deepUnlocked,deepSpots} from './deepSea.js'
 import {confirmation,askFirst} from './confirm.js'
 import {gladeLand} from './mushroomGlade.js'
 import {grovePanel,playGrove,exchangeLink} from './mushroomPlay.js'
@@ -68,7 +71,7 @@ import './starExchange.css'
 const $=sel=>document.querySelector(sel)
 const game=$('#game'),dialog=$('#dialog'),bar=$('#hud'),action=$('#action'),land=$('#landmarks')
 const toast=$('#toast'),askBox=$('#askFirst'),toybox=$('#toybox')
-let grove=null,groveResult=null,reefAction=null,nextSong=0,groveDrop=null
+let grove=null,groveResult=null,reefAction=null,deepAction=null,nextSong=0,groveDrop=null
 let kingdomVisit=null,hunt=0,diving=null
 let s=newGame(),world=null,page='',sub='',read='',q=null,which=0,restore=null,loaded=true
 let foldQ=null,foldFor='',foldAnim=-1,foldStage='ready',foldTimer=0,foldFinish=0
@@ -150,7 +153,7 @@ function syncLimit(state){
       if(askBox.open)askBox.close()
       if(!opening){
         if(loaded)save()
-        if(grove||mini||page==='reef')show()
+        if(grove||mini||page==='reef'||page==='deep')show()
         heartCue?.pause(performance.now())
       }
       hush()
@@ -685,6 +688,7 @@ function show(pageName='',section='',speak=true){
     world.stopFar()
   }
   if(current==='sailing')world.setSailing(null)
+  if(current==='deep'&&pageName!=='deep'){deepAction=null;world.setDeep(false)}
   if(current==='trail'){world.setTrail(-1);trailIndex=-1}
   if(current!==pageName)hush()
   page=pageName
@@ -709,8 +713,10 @@ function show(pageName='',section='',speak=true){
   const reel=page==='fishing'&&q?.done&&current===page
   world.setFishing(page==='fishing',reel?q.options.indexOf(q.reward?.miss?q.tried[0]:q.answer):-1,!!q?.reward?.miss)
   reefAction=null
+  deepAction=null
   const sea=page==='ocean'||page==='reef'
   world.setOcean(sea?Number(sub): -1)
+  world.setDeep(page==='deep')
   world.setHome(indoors?s:null,night,room)
   if(page==='diving'){
     game.dataset.mode='diving'
@@ -727,6 +733,12 @@ function show(pageName='',section='',speak=true){
       read='欢迎来到海底世界！点一下喜欢的地方，来解开谜题吧！'
       if(speak)say(current==='reef'?'返回海底地图，选一个喜欢的地方吧！':read)
     }else reefAction=startReef(Number(sub),action,s,()=>{addXp(s,10);commit()},burst)
+    return
+  }
+  if(page==='deep'){
+    dialog.innerHTML='';world.showPet(null)
+    game.dataset.mode='deep'
+    deepAction=startDeep(action,s,{commit,burst,speak,onSpawn:ids=>world.setDeepCatch(ids)})
     return
   }
   if(page==='far'){
@@ -1272,6 +1284,7 @@ function travel(k){
       if(!s.blessing.surprise){alreadyPrayed();return}
       message('星光蝶在等你','starwing',2100,'跟着星光蝶去找宝藏吧！')
     }else if(k==='mist'&&playerRank(s).level>=30)message('雾散啦！','islands',1700,'雾散啦！点一下桥，去岛外看看吧！')
+    else if(k==='deep'&&!deepUnlocked(playerRank(s).level,s.reefStars))message('深海秘境还没打开','lock',2700,'深海秘境要三十级，还要先去美人鱼那里解开一个海底谜题哦。')
     else if(k==='bank')message(point.name+'到啦！',point.icon,1750) // 星光时间银行到站提示不朗读
     else message(k==='mist'?'30 级雾散':point.name,point.icon,1750,point.line)
     play('open')
@@ -1454,6 +1467,11 @@ function run(value,confirmed=false){
     message('30 级开启岛外世界','lock',2800,nameOf(s)+'长到三十级，雾就会散去啦！')
     return
   }
+  if(act==='deep'&&!deepUnlocked(playerRank(s).level,s.reefStars)){
+    if(playerRank(s).level<30)message('30 级开启深海秘境','lock',2900,nameOf(s)+'长到三十级，海沟的浪就会打开啦！')
+    else message('先解开一个海底谜题','mermaid',3300,nameOf(s)+'先去美人鱼那里解开一个海底谜题，海沟就会为你打开啦！')
+    return
+  }
   if(act==='upstairs'&&!canVisitKingdom(s)){
     const need=playerRank(s).level<20
     const line=need?(s.mushroom.invitation?'再升到 20 级就能进门啦':'需要 20 级和精灵王国邀请函')
@@ -1479,6 +1497,10 @@ function run(value,confirmed=false){
   if(reefAction&&['symbol','reefCell','resetReef','reefHint','say'].includes(act)){
     if(act==='say'&&!s.sound){s.sound=true;configureAudio(s);commit()}
     reefAction(act,Number(k));return
+  }
+  if(deepAction&&['deepPick','deepGoQuiz','deepAns','deepNext','deepBack','deepDex','deepDexBack','deepCard','say'].includes(act)){
+    if(act==='say'&&!s.sound){s.sound=true;configureAudio(s);commit()}
+    deepAction(act,k);return
   }
   if(mini&&page==='dig'&&act==='basket'){show('basket','dig');return}
   if(mini&&act!=='exit'){
@@ -1779,6 +1801,7 @@ function run(value,confirmed=false){
       break
     case 'go':travel(k);break
     case 'mist':if(!page)show('far','outside');break
+    case 'deep':if(!page)show('deep');break
     case 'skill':say(skillSpeech[Number(k)]);break
     case 'summon':{
       if(page!=='pets'||s.active!=='unicorn'||s.kingdom.summoned===today())break
@@ -1840,6 +1863,7 @@ function run(value,confirmed=false){
       if(page==='far'&&sub==='palace')show('far','kingdom')
       else if(page==='far')show(sub==='kingdom'&&!night?'library':'')
       else if(page==='reef')show('ocean')
+      else if(page==='deep')show('')
       else if(page==='cropQuiz')show('garden','',false)
       else if(page==='offer')show('shop',aisle,false)
       else if(page==='basket'&&sub==='dig')show('dig')
@@ -2126,7 +2150,7 @@ function tick(){
     if(page==='pets'&&s.active==='unicorn'&&!playingWith)show(page,sub,false)
     if(page==='fishing')q=question(s)
     mini?.refreshHint()
-    if(!playingWith&&['math','fishing','cropQuiz','settings','garden','shop','friends','store','rewards','mushrooms','mushroomResult','paperShelf','paperFold','paperFriends','paperShop','brawl'].includes(page))show(page,sub,false)
+    if(!playingWith&&['math','fishing','cropQuiz','settings','garden','shop','friends','store','rewards','mushrooms','mushroomResult','paperShelf','paperFold','paperFriends','paperShop','deep','brawl'].includes(page))show(page,sub,false)
   }
   if(!opening&&loaded)updatePot(now)
   checkCropTime()
@@ -2207,7 +2231,7 @@ function start(){
     if(e.key==='Escape')run('exit')
     else if(e.key==='Enter'&&page==='rename')run('saveName')
   })
-  window.addEventListener('resize',()=>{if(page==='ocean')alignOcean(action,oceanSpots(innerWidth,innerHeight))})
+  window.addEventListener('resize',()=>{if(page==='ocean')alignOcean(action,oceanSpots(innerWidth,innerHeight));if(page==='deep')alignDeep(action,deepSpots(innerWidth,innerHeight))})
   if(taskLock&&taskLockIsValid()&&!onboardingRequired&&s.profile&&!playLimit.snapshot().locked){
     playLimit.hold('task')
     enterIsland()
