@@ -45,7 +45,7 @@ test('the plaza and the southern arch share the light without obscuring a walker
 
 test('walking toward the plaza rabbit makes it escape, without starting a task',()=>{
   const triggered=[]
-  const world=makeFarWorld('kingdom',n=>triggered.push(n),null,'none',{onFairy:i=>triggered.push(i)})
+  const world=makeFarWorld('kingdom',n=>triggered.push(n),null,'none',null,{onFairy:i=>triggered.push(i)})
   let scene,camera,time=0
   const draw=()=>world.draw({render(s,c){scene=s;camera=c}},time+=.045,1180,820)
   for(let j=0;j<16;j++)draw()

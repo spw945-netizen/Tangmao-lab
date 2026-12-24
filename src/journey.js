@@ -23,7 +23,8 @@ export const places={
   // The landing sits on the front yard directly in front of the -15° door;
   // the map pin still floats above the headland lawn, clear of garden/beach.
   bank:{name:'星光时间银行',icon:'bank',land:starBankLand,point:[22.3,5.1,.6],line:'星光时间银行到啦！点门进去，看看今天的星光任务吧！'},
-  mist:{name:'雾桥',icon:'lock',land:[-29.5,-14.9],point:[-25.5,.4,westBridge.z],line:'桥的那头都是雾，等雾散了再来吧。'}
+  mist:{name:'雾桥',icon:'lock',land:[-29.5,-14.9],point:[-25.5,.4,westBridge.z],line:'桥的那头都是雾，等雾散了再来吧。'},
+  paper:{name:'纸艺工坊',icon:'paper',land:[14.15,1.9],point:[13.5,1.5,0],line:'纸艺工坊到啦！点小屋的门进去折纸吧！'}
 }
 export function region(x,z){
   if(Math.hypot(x-spring[0],z-spring[1])<4.1)return 'fountain'
@@ -34,6 +35,7 @@ export function region(x,z){
   if(z< -9&&x< -2)return 'woods'
   if(x>1.6&&z< -13.13)return 'pool'
   if(onBankLawn(x,z))return 'bank'
+  if(x>11.7&&x<16.3&&z>-2.2&&z<2.1)return 'paper'
   if(x>8&&z<1.44)return 'garden'
   if(x>7.41&&z>=1.44)return 'beach'
   return 'plaza'
@@ -53,7 +55,8 @@ const blocks=[
  [-7.11,-2,-5.24,-.78],[2.1,7.4,-5.3,-.78],
  [3.94,16.06,-25.4,-16.36],[4.1,5.96,-26.79,-24.42],[2.29,4.2,-23.1,-19.19],[15.85,18.1,-22.94,-16.58],
   [10.75,17.24,-8.58,-4.63],[12.5,18.49,-12,-11.4],[18.24,18.8,-11.7,-5.91],
-  [10.6,13.41,4.58,6.46],[17.36,18.59,-5.43,-4.26]
+  [10.6,13.41,4.58,6.46],[17.36,18.59,-5.43,-4.26],
+  [11.85,15.15,-1.6,1.6] // paper workshop footprint
 ]
 export function walkable(x,z){
   if(onBridge(x,z))return x>westBridge.x-westBridge.stop&&onBridge(x,z,.38)

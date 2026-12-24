@@ -80,7 +80,7 @@ function weld(parent, part) {
   batches.delete(part)
 }
 
-function eyes(head, x,y,z, size, human = false, style = 0) {
+function eyes(head, x,y,z, size, human = false, style = 0, iris = 0x995139, lash = false) {
   const pair = joint(head,0,y,z), smile = joint(head,0,y,z)
   for (const side of sides) {
     const eye = joint(pair,side*x,0,0)
@@ -98,10 +98,14 @@ function eyes(head, x,y,z, size, human = false, style = 0) {
       // Dark limbal ring with amber iris, pupil and two catchlights.
       if (human) oval(eye,cream,0,-.05,-.08,1.13,1.05,.39)
       oval(eye,0x261521,0,0,0,1,1,.43)
-      oval(eye,0x995139,0,-.21,.085,.82,.75,.38)
+      oval(eye,iris,0,-.21,.085,.82,.75,.38)
       oval(eye,0x1c121b,0,.12,.23,.79,.81,.32)
       oval(eye,0xffffff,-.27,.41,.52,.28,.26,.10)
       oval(eye,0xffefd5,.37,-.33,.47,.13,.12,.075)
+    }
+    if (lash) {
+      oval(eye,ink,side*.82,.52,.34,.30,.105,.07,0,0,side*-.62)
+      oval(eye,ink,side*1.0,.34,.26,.25,.085,.06,0,0,side*-.82)
     }
     weld(pair,eye)
     const center=side*x
@@ -424,89 +428,173 @@ export function createPlayer(profile = getAvatar()) {
 }
 
 
-const coats = {
-  dog:   {fur:0x292638, ear:0x1b1927, inner:0x904743, sock:0xe89b46, bib:0xffdda1, nose:0x211b24},
-  cat:   {fur:0xffb04b, ear:0xf99b38, inner:0xff8679, sock:0xffefd8, bib:0xffefd8, nose:0xb54b46},
-  bunny: {fur:0xfff2e3, ear:0xfff6e7, inner:0xff979c, sock:0xffe8e3, bib:0xffffff, nose:0xdf6173},
-  fox:   {fur:0xf47628, ear:0x562328, inner:0xffab66, sock:0x5d2720, bib:0xffecce, nose:0x281821}
+function patch(j,c,center,radii,dir,w,h,depth=.03) {
+  const u=new THREE.Vector3(...dir).normalize()
+  const p=new THREE.Vector3(center[0]+u.x*radii[0],center[1]+u.y*radii[1],center[2]+u.z*radii[2])
+  const n=new THREE.Vector3(u.x/radii[0],u.y/radii[1],u.z/radii[2]).normalize()
+  p.addScaledVector(n,-depth*.35)
+  const e=new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),n))
+  oval(j,c,p.x,p.y,p.z,w,h,depth,e.x,e.y,e.z)
 }
 
+const coats = {
+  chase:   {fur:0xc78a4f, ear:0x35261f, inner:0x8a5a44, sock:0xe7c493, bib:0xf4ddb4, nose:0x1f1719, brow:0xf3c66b, saddle:0x3b2a22, eye:0x8a4d2c},
+  rocky:   {fur:0x9fa9b3, ear:0x6d7884, inner:0xf0b9b0, sock:0xfbf8f1, bib:0xfbf8f1, nose:0x4b3a35, brow:0x6d7884, patch:0x6f7b88, eye:0xc07a3c},
+  marshall:{fur:0xfbf8f0, ear:0x2b2a33, inner:0x4d4c5c, sock:0xfbf8f0, bib:0xffffff, nose:0x221c24, brow:0x2b2a33, spot:0x26252d, eye:0x4a86c8},
+  rubble:  {fur:0xc98345, ear:0x8c522e, inner:0xe6a78f, sock:0xf3d9ab, bib:0xf8e9cd, nose:0x2a2024, brow:0x9a5a30, eye:0x9a5a2c},
+  skye:    {fur:0xe9bb80, ear:0xc9894a, inner:0xf3b6a4, sock:0xfceccb, bib:0xfdf1d6, nose:0x8a563c, brow:0xb87f48, eye:0xc45088},
+  zuma:    {fur:0x8b5838, ear:0x6f4228, inner:0xa87852, sock:0xa06a45, bib:0xb1805a, nose:0x221a1c, brow:0xc69566, eye:0xa8a850}
+}
+
+// Body and head ellipsoids, used to seat fur markings right on the surface.
+const bodyShape={center:[0,.37,-.081],radii:[.269,.251,.363]}
+const headShape={center:[0,0,0],radii:[.445,.388,.373]}
+
+function petMarkings(body,head,id,c) {
+  if (id === 'chase') {
+    // German shepherd saddle across the back and flanks.
+    oval(body,c.saddle,0,.452,-.135,.268,.19,.325)
+  } else if (id === 'rocky') {
+    for (const [dir,w] of [[[.4,.64,-.66],.08],[[-.36,.6,-.72],.062]])
+      patch(body,c.patch,bodyShape.center,bodyShape.radii,dir,w,w*.94,.032)
+  } else if (id === 'marshall') {
+    for (const [dir,w] of [[[.48,.55,-.68],.078],[[-.36,.62,-.7],.06],[[.85,.2,-.3],.052],[[-.82,.22,-.16],.05],[[.3,.2,-.94],.046],[[-.2,.72,-.6],.042]])
+      patch(body,c.spot,bodyShape.center,bodyShape.radii,dir,w,w*.94,.03)
+    patch(head,c.spot,headShape.center,headShape.radii,[.46,.54,.66],.086,.078,.026)
+    patch(head,c.spot,headShape.center,headShape.radii,[-.58,.34,.69],.058,.055,.026)
+    patch(head,c.spot,headShape.center,headShape.radii,[.86,.18,.36],.048,.046,.024)
+  }
+}
+
+const collars={chase:0x243f6b,rocky:0x2f9e6e,marshall:0xe8423a,rubble:0xffc02e,skye:0xf58aae,zuma:0x2e8fd0}
+const tags={chase:0xffd04a,rocky:0xf1fff7,marshall:0xffd04a,rubble:0x6e4a30,skye:0xff6fa5,zuma:0xff9f3d}
+
 function petEar(e, id, s, c) {
-  if (id === 'dog') {
-    oval(e,c.ear,s*.056,-.066,.005,.134,.232,.093,.24,-s*.39,s*.49)
-    oval(e,c.ear,s*.005,.014,-.017,.145,.179,.099,-.13,-s*.42,s*.46)
-  } else if (id === 'bunny') {
-    oval(e,c.ear,0,.12,0,.107,.307,.088)
-    oval(e,c.inner,0,.143,.053,.064,.211,.042)
+  if (id === 'chase') {
+    // Tall pointed shepherd ears.
+    oval(e,c.ear,s*.055,-.045,.006,.14,.25,.092,.2,-s*.36,-s*.18)
+    oval(e,c.ear,s*.012,.04,-.018,.146,.19,.096,-.12,-s*.4,-s*.24)
+    oval(e,c.inner,s*.03,-.03,.055,.064,.15,.048,.2,-s*.36,-s*.18)
+  } else if (id === 'rocky') {
+    if (s === -1) {
+      // Right ear folded down, left ear perky with a scruffy kink.
+      oval(e,c.ear,s*.07,-.09,-.005,.115,.2,.086,.08,-s*.3,s*.34)
+      oval(e,c.inner,s*.055,-.105,.042,.058,.12,.035,.08,-s*.3,s*.28)
+    } else {
+      oval(e,c.ear,s*.03,-.005,0,.112,.165,.078,.14,-s*.3,-s*.2)
+      oval(e,c.ear,s*.08,.105,.002,.056,.072,.05,.3,-s*.45,-s*.5)
+      oval(e,c.inner,s*.024,-.015,.045,.058,.1,.036,.14,-s*.3,-s*.16)
+    }
+  } else if (id === 'rubble') {
+    // Small rose ears folded forward showing the pink inside.
+    oval(e,c.ear,s*.028,-.028,0,.118,.098,.088,.32,-s*.24,s*.5)
+    oval(e,c.ear,s*.05,-.075,.008,.076,.066,.056,.5,-s*.25,s*.75)
+    oval(e,c.inner,s*.02,-.052,.042,.078,.06,.05,.32,-s*.24,s*.45)
   } else {
-    form(e,c.ear,0,0,0,[[0,-.127],[.155,-.055],[.166,.01],[.138,.14],[.073,.24],[.034,.281],[0,.286]],.76,0,0,0,14)
-    oval(e,c.inner,0,.103,.072,.089,.128,.055,-.2,0,0)
-    if (id === 'fox') oval(e,c.fur,0,-.006,.05,.168,.103,.104)
+    // Long floppy ears for the spaniel, dalmatian and labrador friends.
+    const long = id === 'skye' ? 1.28 : id === 'marshall' ? 1.08 : .96
+    oval(e,c.ear,s*.085,-.06*long,-.02,.12*long,.25*long,.088,.16,-s*.32,s*.34)
+    oval(e,c.inner,s*.06,-.1*long,.035,.058,.15*long,.032,.16,-s*.32,s*.34)
+    if (id === 'skye') oval(e,c.ear,s*.165,-.185,.005,.085,.12,.07,.3,-s*.38,s*.52)
   }
 }
 
 function petHead(head,id,c) {
   const ears = []
-  const dog = id === 'dog', fox = id === 'fox'
   oval(head,c.fur,0,0,0,.445,.388,.373)
-  if (id === 'cat') {
-    for (let i=-1;i<=1;i++) oval(head,c.stripe ?? 0xe3772b,.12*i,.262,.248,.043,.132,.043,-.69,i*.1,.12*i)
-  }
+  const earAt={
+    chase:[.300,.188,-.008], rocky:[.302,.17,-.01], marshall:[.318,.178,-.012],
+    rubble:[.30,.212,.012], skye:[.31,.162,-.02], zuma:[.312,.16,-.02]
+  }[id]||[.26,.246,-.027]
   for (const s of sides) {
-    const e = joint(head,s*(dog ? .366 : id === 'bunny' ? .172 : .261),dog ? .158 : .246,dog ? -.008 : -.027)
+    const at = id === 'rocky' && s === 1 ? [s*.245,.29,-.005] : [s*earAt[0],earAt[1],earAt[2]]
+    const e = joint(head,at[0],at[1],at[2])
     ears.push(e)
     petEar(e,id,s,c)
-    if (dog) {
-      // The pup's two little yellow eyebrows are deliberately oversized at island scale.
-      oval(head,c.brow ?? 0xffbc38,s*.158,.137,.329,.069,.054,.024,-.31,s*.31,s*.15)
-    } else if (fox) {
-      oval(head,c.bib,s*.229,-.157,.236,.181,.09,.067,.36,s*.65,s*.33)
-      oval(head,c.bib,s*.169,.13,.321,.068,.029,.022,-.3,s*.27,-s*.23)
+    if (id === 'chase') {
+      oval(head,c.brow,s*.155,.132,.335,.07,.05,.026,-.31,s*.31,s*.15)
+    } else if (id === 'skye') {
+      oval(head,c.brow,s*.225,.09,.30,.1,.06,.04,-.3,s*.5,s*.18)
+    } else if (id === 'zuma') {
+      oval(head,c.brow,s*.158,.128,.332,.062,.046,.024,-.31,s*.31,s*.15)
     }
-    if (id === 'cat') {
-      for (let k=0;k<2;k++) {
-        oval(head,c.stripe ?? 0xd87226,s*.37,.061-k*.087,.19,.097,.024,.017,0,s*.94,s*.1)
-        cord(head,0x8d4b35,.007,[[s*.264,-.132-k*.055,.286],[s*.37,-.127-k*.083,.254],[s*.452,-.11-k*.119,.221]],5)
-      }
-    }
-    oval(head,dog ? 0xeb786a : 0xff8678,s*.263,-.127,.278,.068,.038,.016,.32,s*.603,s*.06)
+    oval(head,id==='chase'?0xeb786a:id==='skye'?0xff9ba4:0xff8678,s*.263,-.127,.278,.068,.038,.016,.32,s*.603,s*.06)
   }
-  if (dog) {
-    oval(head,ink,0,-.215,.34,.076,.072,.037,.21)
-    oval(head,0xff6277,0,-.247,.367,.052,.056,.028,.36)
-    oval(head,0xea3554,0,-.231,.393,.006,.025,.005,.36)
+  if (id === 'chase') {
+    // Dark German shepherd muzzle with a dark bridge up to the forehead.
+    oval(head,c.saddle,0,-.162,.292,.172,.102,.118)
+    oval(head,c.saddle,0,-.105,.352,.07,.04,.055)
   }
+  if (id === 'rocky') {
+    // Dark patch around the left eye, sewn onto the head surface.
+    patch(head,c.patch,headShape.center,headShape.radii,[.58,.06,.81],.134,.108,.026)
+    oval(head,c.bib,0,-.165,.285,.185,.13,.112)
+    // Scruffy tufts on top with a white tip.
+    oval(head,c.ear,-.062,.322,.07,.072,.088,.068,-.25,-.3,-.5)
+    oval(head,c.ear,.018,.345,.085,.062,.096,.062,-.22,.15,.12)
+    oval(head,c.ear,.094,.318,.075,.058,.074,.058,-.2,.35,.55)
+    oval(head,c.sock,.018,.408,.082,.028,.034,.028)
+  }
+  if (id === 'rubble') {
+    // Cream-white bulldog mask, jowls, chin and brow wrinkles.
+    oval(head,0xfbeed4,0,-.185,.285,.262,.155,.105)
+    for (const s of sides) oval(head,0xfbeed4,s*.178,-.195,.25,.118,.1,.095)
+    oval(head,0xfbeed4,0,-.242,.292,.14,.078,.095)
+    cord(head,c.brow,.012,[[-.118,.182,.315],[-.055,.165,.334],[0,.157,.34],[.055,.165,.334],[.118,.182,.315]],8)
+    cord(head,c.brow,.011,[[-.082,.244,.283],[-.038,.231,.296],[0,.226,.3],[.038,.231,.296],[.082,.244,.283]],8)
+  }
+  if (id === 'skye') {
+    oval(head,c.bib,0,-.162,.30,.172,.112,.108)
+    oval(head,c.ear,0,.335,.115,.16,.1,.115,-.2)
+    oval(head,c.fur,-.13,.325,.135,.085,.078,.085,-.2,-.3,.5)
+    oval(head,c.fur,.13,.325,.135,.085,.078,.085,-.2,.3,-.5)
+    oval(head,c.fur,0,.392,.055,.075,.06,.078,-.45)
+  }
+  if (id === 'zuma') oval(head,c.bib,0,-.155,.30,.19,.118,.112)
   for (const s of sides) {
-    oval(head,c.bib,s*.063,-.155,.334,.108,.092,.082,.22,s*.15,0)
+    oval(head,id==='chase'?c.saddle:c.bib,s*.063,-.155,.334,.108,.092,.082,.22,s*.15,0)
     cord(head,0x864238,.008,[[0,-.15,.413],[s*.048,-.188,.408],[s*.092,-.168,.414]],7)
   }
-  const nr = dog || fox ? .063 : .045
+  if (id === 'rubble') {
+    // Two little underbite fangs poking over the lip.
+    for (const s of sides) oval(head,0xfffdf6,s*.096,-.2,.412,.027,.046,.022,-.12,0,s*.14)
+  }
+  const nr = id==='chase'||id==='rubble'||id==='skye'||id==='zuma' ? .06 : .052
   oval(head,c.nose,0,-.114,.414,nr,nr*.716,nr*.65)
-  oval(head,dog || fox ? 0x917377 : 0xffbab2,-nr*.195,-.098,.414+nr*.6,nr*.32,nr*.14,nr*.089)
-  return {ears,face:eyes(head,.181,-.005,.342,.074)}
+  oval(head,0x917377,-nr*.195,-.098,.414+nr*.6,nr*.32,nr*.14,nr*.089)
+  return {ears,face:eyes(head,.181,-.005,.342,.074,false,0,c.eye,id==='skye')}
 }
 
 function petTail(j,id,c) {
-  if (id === 'dog') {
+  if (id === 'chase') {
     const arc = new THREE.CatmullRomCurve3([
       [0,0,0],[.019,.071,-.141],[.076,.235,-.223],[.136,.341,-.12],[.154,.318,-.014]
     ].map(v=>new THREE.Vector3(...v)))
     const curl = new THREE.TubeGeometry(arc,20,.066,9)
     paint(j,curl,c.fur,0,0,0)
-    const tip = new THREE.Color(c.sock)
+    const tip = new THREE.Color(c.ear)
     const colors = curl.attributes.color
     for (let i=160;i<colors.count;i++) colors.setXYZ(i,tip.r,tip.g,tip.b)
-    oval(j,c.sock,.154,.318,-.014,.066)
-  } else if (id === 'bunny') {
-    oval(j,0xfffcf6,0,.025,-.045,.133,.131,.135)
-  } else if (id === 'fox') {
-    oval(j,c.fur,.072,.164,-.186,.15,.301,.15,-.785,0,-.31)
-    oval(j,c.bib,.137,.327,-.317,.115,.191,.122,-.573,0,-.33)
+    oval(j,c.ear,.154,.318,-.014,.066)
+  } else if (id === 'rubble') {
+    oval(j,c.fur,0,.03,-.06,.09,.085,.1)
+    oval(j,c.ear,0,.085,-.075,.055,.045,.06)
+  } else if (id === 'skye') {
+    oval(j,c.fur,0,.06,-.075,.135,.145,.125)
+    oval(j,c.ear,.045,.185,-.168,.108,.185,.096,-.62,0,-.24)
+    oval(j,c.sock,.078,.305,-.258,.062,.065,.056,-.62,0,-.24)
   } else {
-    const path = [[0,0,0],[.07,.033,-.176],[.134,.151,-.283],[.204,.391,-.286],[.259,.462,-.214]]
-    cord(j,c.fur,.054,path)
-    oval(j,0xe47e31,.205,.392,-.282,.058,.053,.057)
-    oval(j,c.bib,.261,.46,-.217,.057,.057,.069)
+    const path=id==='rocky'
+      ? [[0,0,0],[.05,.06,-.14],[.11,.2,-.21],[.17,.29,-.16]]
+      : id==='marshall'
+      ? [[0,0,0],[.03,.1,-.12],[.08,.27,-.21],[.135,.39,-.19]]
+      : [[0,0,0],[.04,.08,-.15],[.095,.22,-.26],[.14,.35,-.29]]
+    cord(j,c.fur,id==='zuma' ? .078 : .058,path)
+    if (id==='zuma') oval(j,c.fur,0,.015,-.07,.105,.095,.13)
+    const tip=path[3]
+    const tipColor=id==='marshall' ? c.spot : id==='zuma' ? c.ear : c.sock
+    const tw=id==='zuma' ? .072 : .062
+    oval(j,tipColor,tip[0],tip[1],tip[2],tw,tw,id==='zuma'?.074:.066)
   }
 }
 
@@ -527,7 +615,7 @@ function star(j,x,y,z,r,tilt=0) {
 
 function dressPet(body,head,outfit,id) {
   const hasScarf = outfit === 'scarf', cape = outfit === 'cape'
-  const band = hasScarf ? 0xf73740 : cape ? 0x459ae7 : outfit === 'bee' ? 0xf9a919 : 0x2eacbc
+  const band = hasScarf ? 0xf73740 : cape ? 0x459ae7 : outfit === 'bee' ? 0xf9a919 : collars[id] ?? 0x2eacbc
   oval(body,band,0,.409,.168,.259,.084,.155,.17)
   if (hasScarf) {
     // A loose triangular neckerchief with two tails tied off on one side.
@@ -586,8 +674,108 @@ function dressPet(body,head,outfit,id) {
     }
   }
   if (!cape && !hasScarf) {
-    oval(body,0xfcb01a,0,.329,.303,.06,.065,.04)
-    oval(body,0xffdd66,-.012,.339,.333,.031,.032,.012)
+    const tag=tags[id] ?? 0xfcb01a
+    const light=new THREE.Color(tag).lerp(new THREE.Color(0xffffff),.38).getHex()
+    oval(body,tag,0,.329,.303,.06,.065,.04)
+    oval(body,light,-.012,.339,.333,.031,.032,.012)
+  }
+}
+
+// Multi-slot rescue gear: one hat, one pack and one badge per friend.
+function dressEquip(body,head,equip,id){
+  if(!equip)return
+  if(equip.hat){
+    const hat=joint(head,0,.33,-.035)
+    hat.rotation.set(-.13,0,-.055)
+    if(id==='chase'){
+      form(hat,0x243f6b,0,0,0,[[0,-.02],[.43,-.02],[.47,.02],[.46,.11],[.41,.2],[.3,.26],[.15,.285],[0,.29]],.97)
+      form(hat,0x182e52,0,0,0,[[.44,-.018],[.485,-.014],[.49,.02],[.47,.05],[.44,.05]],.97)
+      oval(hat,0x162847,0,-.028,.43,.44,.05,.22,.14)
+      oval(hat,0xffd04a,0,.11,.44,.095,.11,.04,-.2)
+      oval(hat,0xffe58a,0,.11,.475,.055,.06,.025,-.2)
+      star(hat,0,.115,.49,.062,.15)
+    }else if(id==='rocky'){
+      form(hat,0x2f9e6e,0,0,0,[[0,-.02],[.47,-.02],[.5,.03],[.48,.12],[.42,.21],[.3,.265],[0,.275]],.97)
+      oval(hat,0x2f9e6e,0,-.015,.42,.45,.045,.235,.12)
+      form(hat,0x237a54,0,0,0,[[.45,-.012],[.49,.005],[.48,.05],[.45,.05]],.97)
+      for(let i=0;i<3;i++){const a=i*tau/3;oval(hat,0xf2fff6,Math.sin(a)*.13,.11,.36*Math.cos(a),.075,.045,.025,a,0,0)}
+    }else if(id==='marshall'){
+      form(hat,0xe8423a,0,0,0,[[0,-.025],[.49,-.03],[.53,.015],[.51,.13],[.42,.225],[.27,.28],[0,.3]],.97)
+      oval(hat,0xe8423a,0,-.035,.41,.5,.06,.25,.16)
+      form(hat,0xffd04a,0,0,0,[[.502,.035],[.516,.06],[.505,.085],[.49,.075]],.97)
+      oval(hat,0xfff1c4,0,.13,.45,.1,.115,.035,-.2)
+      oval(hat,0xffd04a,0,.13,.48,.06,.065,.025,-.2)
+    }else if(id==='rubble'){
+      form(hat,0xffc02e,0,0,0,[[0,-.02],[.47,-.025],[.51,.025],[.49,.12],[.43,.21],[.31,.265],[0,.28]],.97)
+      oval(hat,0xffc02e,0,-.02,.42,.46,.05,.235,.12)
+      form(hat,0xe09a1c,0,0,0,[[.455,-.01],[.5,.008],[.49,.055],[.45,.06]],.97)
+      oval(hat,0xffe9a0,0,.19,.31,.16,.035,.04,-.35)
+    }else if(id==='skye'){
+      form(hat,0xf58aae,0,0,0,[[0,-.02],[.45,-.02],[.48,.02],[.46,.115],[.4,.2],[.28,.255],[0,.27]],.97)
+      oval(hat,0xf58aae,0,-.02,.42,.435,.045,.23,.12)
+      oval(hat,0xffd3e2,0,.06,0,.48,.05,.34,.08)
+      for(const s of sides){
+        oval(hat,0x6fc6f2,s*.17,.145,.385,.105,.08,.03,-.25,s*.3,0)
+        oval(hat,0xd8f6ff,s*.17,.155,.41,.07,.045,.018,-.25,s*.3,0)
+      }
+      form(hat,0x4b3b4a,0,.145,0,[[.46,.008],[.475,.03],[.462,.05],[.45,.03]],.97)
+    }else if(id==='zuma'){
+      form(hat,0x2e8fd0,0,0,0,[[0,-.02],[.47,-.02],[.51,.03],[.49,.12],[.43,.21],[.3,.265],[0,.28]],.97)
+      oval(hat,0x2e8fd0,0,-.02,.42,.455,.05,.23,.12)
+      form(hat,0xf3fbff,0,0,0,[[.496,.035],[.512,.06],[.498,.09],[.478,.075]],.97)
+      oval(hat,0xfff0a8,0,.185,.31,.085,.06,.05,-.4)
+      oval(hat,0xffdf5a,0,.165,.36,.055,.045,.03,-.3)
+    }
+    weld(head,hat)
+  }
+  if(equip.pack){
+    const pack=joint(body,0,.5,-.33)
+    if(id==='chase'){
+      oval(pack,0x243f6b,0,0,-.02,.2,.19,.115)
+      oval(pack,0x1a2f52,0,.05,-.05,.17,.08,.1)
+      oval(pack,0xffd04a,0,-.01,-.13,.07,.075,.022)
+      star(pack,0,-.005,-.145,.045,0)
+    }else if(id==='rocky'){
+      oval(pack,0x35a878,0,0,-.02,.21,.19,.12)
+      oval(pack,0x237a54,0,.06,-.08,.18,.075,.09)
+      oval(pack,0xf2fff6,0,-.01,-.135,.085,.085,.025)
+      star(pack,0,-.01,-.155,.04,0)
+    }else if(id==='marshall'){
+      oval(pack,0xe8423a,0,0,-.02,.2,.19,.115)
+      oval(pack,0xffd04a,0,-.03,-.125,.14,.035,.025)
+      oval(pack,0xb9e7fb,.16,.1,.02,.07,.16,.075,.3,0,-.5)
+      oval(pack,0x79c8ee,.2,.24,0,.05,.07,.055,-.4,0,-.5)
+      oval(pack,0xfff0a8,.215,.29,.01,.045,.045,.04)
+    }else if(id==='rubble'){
+      oval(pack,0xe88a2e,0,0,-.02,.21,.19,.115)
+      oval(pack,0xffd04a,0,-.03,-.125,.14,.035,.025)
+      cord(pack,0x8f5a34,.026,[[.14,.15,.02],[.18,.26,-.02],[.2,.34,-.02]])
+      oval(pack,0xb7c7d1,.2,.37,-.02,.06,.085,.045)
+      oval(pack,0x8fa5b4,.2,.37,-.02,.04,.055,.03)
+    }else if(id==='skye'){
+      oval(pack,0xf58aae,0,0,-.02,.2,.185,.115)
+      oval(pack,0xffd3e2,0,-.03,-.125,.14,.035,.025)
+      for(const s of sides){
+        oval(pack,0xffe4ef,s*.25,.05,-.04,.15,.1,.04,-.2,0,-s*.42)
+        oval(pack,0xf7b9d0,s*.3,-.04,-.04,.12,.075,.035,-.5,0,-s*.45)
+      }
+    }else if(id==='zuma'){
+      oval(pack,0x2e8fd0,0,0,-.02,.2,.19,.115)
+      oval(pack,0xf3fbff,0,-.03,-.125,.14,.035,.025)
+      oval(pack,0xffd04a,.19,.02,-.02,.07,.19,.075)
+      oval(pack,0x9cc9e6,.19,.22,-.02,.05,.055,.05)
+      cord(pack,0x1a5f91,.018,[[.19,.06,-.02],[0,.12,.08],[-.12,.08,.02]])
+    }
+    const strap={chase:0x243f6b,rocky:0x35a878,marshall:0xe8423a,rubble:0xe88a2e,skye:0xf58aae,zuma:0x2e8fd0}[id]
+    for(const s of sides)oval(pack,strap,s*.145,.08,.11,.04,.16,.045,.25,s*.3,-s*.2)
+    weld(body,pack)
+  }
+  if(equip.badge){
+    const color={chase:0x243f6b,rocky:0x2f9e6e,marshall:0xe8423a,rubble:0xffc02e,skye:0xf58aae,zuma:0x2e8fd0}[id]
+    oval(body,color,0,.409,.168,.262,.078,.158,.17)
+    oval(body,0xffd04a,0,.34,.288,.13,.14,.045,-.12)
+    oval(body,color,0,.34,.31,.095,.105,.035,-.12)
+    star(body,0,.34,.33,.058,0)
   }
 }
 
@@ -984,7 +1172,7 @@ function puppyRoll(body,head,ears,tail,paws,c,outfit,coat) {
     for(let i=-1;i<=1;i++)oval(sole,0xff9a88,.047*i,-.304,.083-.012*i*i,.021,.015,.022)
     return sole
   })
-  if (outfit==='cape') petTail(tail,'dog',c)
+  if (outfit==='cape') petTail(tail,'chase',c)
   const lowest=floorContact(), inv=new THREE.Quaternion(), offset=new THREE.Vector3()
   return p=>{
     if(!p) {
@@ -1050,35 +1238,38 @@ function puppyRoll(body,head,ears,tail,paws,c,outfit,coat) {
   }
 }
 
-export function createPet(id='dog', outfit='none', colors=null) {
+export function createPet(id='chase', outfit='none', colors=null, equip=null) {
   if(id==='parrot'||id==='penguin')return createBird(id==='parrot',outfit,colors)
   if(id==='unicorn')return createUnicorn(outfit,colors)
-  if (!Object.hasOwn(coats,id)) id='dog'
+  if (!Object.hasOwn(coats,id)) id='chase'
   const c=colors ? {...coats[id], ...colors} : coats[id]
   const root = joint(), body = joint(root), head = joint(body,0,.807,.126)
   const {ears,face} = petHead(head,id,c)
   const tail = joint(body,0,.406,-.356)
-  if (outfit !== 'cape' || id==='fox') petTail(tail,id,c)
+  if (outfit !== 'cape') petTail(tail,id,c)
   const paws = []
+  const build={rubble:{pawX:.152,w:1.14,d:1.1},skye:{pawX:.134,w:.93,d:.93},zuma:{w:1.06,d:1.05}}[id]||{}
+  const pawX=build.pawX??.141, pw=build.w??1, pd=build.d??1
   oval(body,c.fur,0,.37,-.081,.269,.251,.363)
   oval(body,c.bib,0,.355,.147,.175,.205,.146)
+  petMarkings(body,head,id,c)
   for (const s of sides) {
     for (const front of sides) {
-      const paw = joint(body,s*.141,.324,front*.216-.054)
+      const paw = joint(body,s*pawX,.324,front*.216-.054)
       paws.push(paw)
-      oval(paw,c.fur,0,-.096,0,.098,.173,.106)
-      oval(paw,c.sock,0,-.232,.021,.105,.092,.121)
+      oval(paw,c.fur,0,-.096,0,.098*pw,.173,.106*pd)
+      oval(paw,c.sock,0,-.232,.021,.105*pw,.092,.121*pd)
     }
   }
-  const coat=id==='dog' && (outfit==='cape'||outfit==='bee') ? joint(body) : null
+  const coat=id==='chase' && (outfit==='cape'||outfit==='bee') ? joint(body) : null
   dressPet(coat||body,head,outfit,id)
-  const rollOver=id==='dog' ? puppyRoll(body,head,ears,tail,paws,c,outfit,coat) : null
+  dressEquip(body,head,equip,id)
+  const rollOver=id==='chase' ? puppyRoll(body,head,ears,tail,paws,c,outfit,coat) : null
   return seal(root,(t,walking,happy,progress) => {
     // The opening scene also uses the fourth argument, as a boolean for smiling.
     const performing=typeof progress==='number' && progress>0 && progress<1
     const p=performing ? progress : 0
     const relaxed=progress===true
-    if(id==='fox'&&outfit==='cape')tail.visible=performing
     if(performing) walking=happy=false
     const stride = walking ? Math.sin(t*15)*Number(walking) : 0
     const bounce = happy ? Math.max(0,Math.sin(t*10)) : 0
@@ -1090,8 +1281,8 @@ export function createPet(id='dog', outfit='none', colors=null) {
     for (let i=0;i<2;i++) {
       const s=sides[i]
       const flop = .048*Math.cos(t*3.34) + .143*bounce + Math.abs(stride)*.122
-      ears[i].rotation.z = id==='dog' ? s*flop : -s*((id==='bunny' ? .318 : .44)+flop)
-      ears[i].rotation.x = id==='bunny' && i===1 ? .291 : -.064
+      ears[i].rotation.z = s*flop
+      ears[i].rotation.x = -.064
       paws[i*2].rotation.set(.61*stride*s + bounce*.27,0,0)
       paws[i*2+1].rotation.set(-.61*stride*s - bounce*.64,0,0)
     }
@@ -1101,7 +1292,7 @@ export function createPet(id='dog', outfit='none', colors=null) {
       if(performing)smile=p>.219&&p<.445||p>.614&&p<.782
     } else if(performing) {
       const energy=petEase(p,0,.119)*(1-petEase(p,.871,1))
-      if(id==='bunny') {
+      if(id==='marshall') {
         const hop=petJump(p,.108,.328)+1.32*petJump(p,.373,.642)+petJump(p,.695,.916)
         body.position.y=.369*hop
         body.position.x=.123*Math.sin(3*Math.PI*p)*energy
@@ -1114,7 +1305,7 @@ export function createPet(id='dog', outfit='none', colors=null) {
         }
         smile=hop>.592
       } else {
-        const chasing=id==='fox'
+        const chasing=id==='skye'
         const angle=tau*(chasing ? 2 : 1)*petEase(p,.038,.958)
         const step=Math.sin(p*tau*(chasing?6:4))*energy
         const hop=chasing ? .069*Math.abs(step) : .283*petJump(p,.124,.769)

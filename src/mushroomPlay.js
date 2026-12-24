@@ -66,7 +66,7 @@ export function playGrove(host,s,finished,save,commit){
   const g=createMushroomGame(s)
   const flowers=[[5,9],[7,12],[34,18],[65,7],[93,16],[3,52],[34,63],[62,37],[95,83],[66,91]].map(([x,y])=>'<i style="--x:'+x+'%;--y:'+y+'%"></i>').join('')
   const cells=g.holes.map((_,n)=>button('pluck:'+n,'<span class="hole-rim"></span><span class="hole-pop"></span>','grove-hole','小洞 '+(n+1))).join('')
-  const extra=canSkill(s,'parrot')?button('groveTime',i('parrot')+'+5 秒 '+i('satiety')+'−20','time-skill'):''
+  const extra=canSkill(s,'skye')?button('groveTime',i('skye')+'+5 秒 '+i('satiety')+'−20','time-skill'):''
   host.innerHTML='<section class="grove-board" aria-label="采蘑菇"><header><h2>'+mushroomArt(0)+'第 '+g.level+' 关</h2>'+extra+
     '<div class="tools">'+ib('say','speak','读给我听','listen')+ib('exit','close','回森林','close')+'</div></header>'+
     '<div class="grove-meter"><div>'+i('star')+'<strong>0</strong> / '+g.target+'</div><progress max="'+g.target+'" value="0" aria-label="采蘑菇分数"></progress>'+
@@ -112,8 +112,8 @@ export function playGrove(host,s,finished,save,commit){
     extraTime(){
       if(closed)return
       advance()
-      if(canSkill(s,'parrot')&&g.extend()){
-        useSkill(s,'parrot')
+      if(canSkill(s,'skye')&&g.extend()){
+        useSkill(s,'skye')
         commit()
         host.querySelector('.time-skill')?.remove()
         play('flutter')

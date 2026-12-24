@@ -114,9 +114,9 @@ test('all ten catches can be sold over the daily cap or cooked once and fed to a
     assert.equal(sellCatch(s,a.id),0)
     assert.equal(finishCooking(s,t+a.seconds*1000-1),'')
     assert.equal(finishCooking(s,t+a.seconds*1000),a.dish)
-    s.friends.dog.fullness=0
+    s.friends.chase.fullness=0
     assert.equal(feed(s,a.dish).amount,4)
-    assert.equal(s.friends.dog.fullness,a.fullness)
+    assert.equal(s.friends.chase.fullness,a.fullness)
     assert.equal(feed(s,a.dish),null)
     validate(s)
   }

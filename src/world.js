@@ -3,6 +3,8 @@ import {createPlaytime} from './playtime.js'
 import {island} from './island.js'
 import {buildTreeFade} from './treeFade.js'
 import {playerRig,createPet} from './characters.js'
+import {createPaperPartner} from './paperPartner.js'
+import {createWildCritter} from './wildCritters.js'
 import {group,contact,mesh,ball,TAU} from './shapes.js'
 import {floorAt,spring} from './terrain.js'
 import {buildFountain} from './fountain.js'
@@ -36,6 +38,8 @@ import {makeIntro} from './intro.js'
 import {buildStarBank} from './starBankScene.js'
 const clamp=T.MathUtils.clamp
 const deg=.634
+// Offsets tried when the default companion rest spot is not walkable.
+const restSpots=[[-1.334,.16],[1.226,.17],[.26,1.332],[-.362,-1.18],[.9,.54],[-.87,.58],[0,.85]]
 const targets=[
   ['pray',spring[0],2.56,spring[1],1.27,1.41],
   ['math',mathChest[0],.66,mathChest[1],.91,.79],
@@ -149,6 +153,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
         focusX=x+.656;focusZ=z-2.56
         helloAt=waitUntil=-Infinity
       }
+      if(inside)snapMate()
       inside=null
       bankEntryGate.enter(null,room)
       return
@@ -193,9 +198,9 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   let dive=null,atDiver=false
   let ocean=null,depth=-1,far=null,bridgeOpen=false
   function startFar(id,s,onStar,quest){
-    const petId=accompanies?s.active:null,outfit=s.friends[s.active].outfit
+    const friend=s.friends[s.active],petId=accompanies?s.active:null,outfit=friend.outfit
     far=id==='palace'?makeStarPalace(petId,outfit,s.kingdom.blooms,quest.onBloom)
-      :makeFarWorld(id,onStar,petId,outfit,quest)
+      :makeFarWorld(id,onStar,petId,outfit,friend.equip,quest)
     return far
   }
   function stopFar(){far?.dispose();far=null}
@@ -246,6 +251,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
       pet.position.set(9.43,-.18,10.29)
       girl.rotation.y=.31;pet.rotation.y=.36
     }
+    snapMate()
   }
   const {rig:girl,refresh}=playerRig(disposeModel)
   let suit=diveKit(girl.userData.suitJoints)
@@ -321,6 +327,8 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     foam.scale.set(.712+.195*jump,.462+.113*jump,1)
   }
   let pet,petId,petKey,accompanies=true,move=null,play=null,trick=null,elapsed=0,happyUntil=0,goAt=0
+  let mate=null,mateId='',mateShadow=null
+  let wild=null,wildShadow=null,wildId='',wildHappyUntil=0
   let W,H,ww,hh,focusX=0,focusZ=-.615,aspect=1,homeWidth
   const updateRod=buildRod(scene,girl)
   let fishing=false,school=[],catchIndex=-1,splashAt=0,escaped=false
@@ -350,6 +358,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
       pet.position.set(-10.32,.107,5.41)
     }
     for(const {fish,ripple,shadow} of school)fish.visible=ripple.visible=shadow.visible=enabled
+    snapMate()
   }
   function swim(){
     const scale=Math.min(1.35,ww/8.2)
@@ -389,23 +398,90 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   }
   let previewRenderer,previewScene,previewCam,previewModel,previewId,spin=.25,spinAt=0
 
-  function setPet(id,outfit,outside=true) {
+  // Worn gear is part of the model cache key: swapping a hat rebuilds the pup.
+  const gearKey=e=>{const g=e||{};return (g.hat||'')+','+(g.pack||'')+','+(g.badge||'')}
+  function setPet(id,outfit,outside=true,equip=null) {
     accompanies=outside
     far?.showCompanion(outside)
     if(!outside&&trick)stopTrick()
     if(pet)pet.visible=accompanies
     tube.visible=swimming&&accompanies
-    if(petKey===id+outfit)return
+    const key=id+outfit+gearKey(equip)
+    if(petKey===key)return
     stopTrick()
     petId=id
-    petKey=id+outfit
+    petKey=key
     const old=pet?.position.clone()
     if(pet){scene.remove(pet);disposeModel(pet)}
-    pet=createPet(id,outfit);pet.visible=accompanies;pet.scale.setScalar(1.38);scene.add(pet)
+    pet=createPet(id,outfit,null,equip);pet.visible=accompanies;pet.scale.setScalar(1.38);scene.add(pet)
     pet.position.copy(old||new T.Vector3(.935,0,2.138))
     pet.rotation.y=-.13
   }
   function updateGarden(plots){plotsNow=plots}
+  // The folded paper companion walks on the opposite side of the pet.
+  function setPaperMate(id){
+    id=id||''
+    if(id===mateId)return
+    if(mate){
+      scene.remove(mate,mateShadow)
+      disposeModel(mate)
+      mateShadow.material.dispose()
+      mate=null;mateShadow=null
+    }
+    mateId=id
+    if(!id)return
+    mate=createPaperPartner(id)
+    mate.scale.setScalar(1.05)
+    mateShadow=contact(scene,1.3,.9,.36)
+    scene.add(mate)
+    mate.rotation.y=-.147
+    snapMate()
+  }
+  function snapMate(){
+    if(!mate)return
+    const pos=girl.position
+    let x=pos.x+(pos.x>1.32?1.59:-1.47),z=pos.z+.256
+    if(!walkable(x,z))x=pos.x+(pos.x>1.32?-1.47:1.59)
+    if(walkable(x,z))mate.position.set(x,floorAt(x,z),z)
+    else mate.position.set(pos.x,floorAt(pos.x,pos.z),pos.z)
+    mate.rotation.y=x>pos.x?-.147:.183
+    mateShadow.position.copy(mate.position);mateShadow.position.y+=.022
+    mate.visible=mateShadow.visible=true
+  }
+  // A wild critter pops up near the girl on the island for a pet brawl.
+  const wildShapes={hedgehog:.78,squirrel:.88,raccoon:.98,boar:1.02,deer:1.12,crab:.84,gull:.96,octopus:.96,frog:.86,owl:1}
+  const wildTops={hedgehog:.64,squirrel:1.06,raccoon:1.15,boar:1.22,deer:1.52,crab:.63,gull:.98,octopus:.83,frog:.66,owl:1.26}
+  function wildBoost(){return W>0&&H>0&&W/H<.85?1.38:1}
+  function cheerWild(){if(wild)wildHappyUntil=Math.max(wildHappyUntil,elapsed+1.1)}
+  function clearWild(){
+    // Wild models are built entirely from the shared shapes.js caches, so removing
+    // them from the scene is enough; disposing would free those cached geometries and
+    // materials and force shader recompiles (a stutter) on everything using them next frame.
+    if(wild)scene.remove(wild)
+    if(wildShadow){scene.remove(wildShadow);wildShadow.material.dispose()}
+    wild=null;wildShadow=null;wildId=''
+  }
+  function setWild(species,x,z){
+    if(species!==wildId){
+      // Same shared-cache rule as clearWild: remove, never dispose.
+      if(wild)scene.remove(wild)
+      if(wildShadow){scene.remove(wildShadow);wildShadow.material.dispose()}
+      wild=createWildCritter(species)
+      wildId=species
+      wildShadow=contact(scene,1.15,.78,.34)
+      scene.add(wild)
+    }
+    // Phones held upright shrink the critter a lot, so make it a bit bigger there.
+    const boost=wildBoost()
+    wild.scale.setScalar((wildShapes[species]||.98)*boost)
+    wild.position.set(x,floorAt(x,z),z)
+    wild.rotation.y=Math.atan2(girl.position.x-x,girl.position.z-z)
+    wildShadow.scale.set(1.15*boost,.78*boost,1)
+    wildShadow.position.copy(wild.position);wildShadow.position.y+=.022
+    wild.visible=wildShadow.visible=true
+    wildHappyUntil=elapsed+1.5
+    return (wildTops[species]||1.2)*boost
+  }
 
   const trickTime={dog:3,cat:2,bunny:2,fox:2.5,parrot:3.3,penguin:2.6,unicorn:2.6}
   function perform(id){
@@ -559,7 +635,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
       const k=Math.min(1,dt*speed/len),u=o.position.x+dx*k,v=o.position.z+dz*k
       if(!atlas&&(o.position.y<0||floorAt(u,v)<0)){
         if(o===girl)tracks.girl('player',o.position.x,o.position.z,u,v)
-        else if(accompanies)tracks.pal(petId,o.position.x,o.position.z,u,v)
+        else if(o===pet&&accompanies)tracks.pal(petId,o.position.x,o.position.z,u,v)
       }
       o.position.x=u;o.position.z=v
     }
@@ -569,7 +645,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     o.userData.update(elapsed,going,elapsed<happyUntil)
     return going
   }
-  function showPet(container,id,outfit){
+  function showPet(container,id,outfit,equip=null){
     if(!container){previewRenderer?.domElement.remove();return}
     if(!previewRenderer){
       previewRenderer=new T.WebGLRenderer({alpha:true,antialias:true})
@@ -589,10 +665,10 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
       }
       el.onlostpointercapture=()=>{drag=null;touch=null}
     }
-    if(previewId!==id+outfit){
+    if(previewId!==id+outfit+gearKey(equip)){
       if(previewModel){previewScene.remove(previewModel);disposeModel(previewModel)}
-      previewId=id+outfit
-      previewModel=createPet(id,outfit)
+      previewId=id+outfit+gearKey(equip)
+      previewModel=createPet(id,outfit,null,equip)
       previewScene.add(previewModel)
       spin=0
     }
@@ -653,6 +729,8 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(sailing){
       sailing.update(elapsed)
       if(sailing){
+        if(mate){mate.visible=mateShadow.visible=false}
+        if(wild){wild.visible=wildShadow.visible=false}
         treeFade(dt,sin,cos,null,null)
         const boat=pirate.ship.position
         gulls(elapsed,dt,boat,null)
@@ -682,9 +760,26 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     fountain.update(elapsed,wishing?.zoom||0,dark)
     ring.visible=!!move
     ring.scale.setScalar(1+.23*Math.cos(7*(elapsed-goAt)))
+    const showWild=!!wild&&!swimming&&!fishing&&!digging&&!atlas&&!wishing&&!trail.target&&!trick
     let px=pos.x+(pos.x>1.32?-1.47:1.59),pz=pos.z+.192
-    if(!walkable(px,pz))for(const [dx,dz] of [[-1.334,.16],[1.226,.17],[.26,1.332],[-.362,-1.18],[.9,.54],[-.87,.58],[0,.85]]){
+    if(!walkable(px,pz))for(const [dx,dz] of restSpots){
       if(walkable(pos.x+dx,pos.z+dz)){px=pos.x+dx;pz=pos.z+dz;break}
+    }
+    if(showWild){
+      // Step aside from a nearby wild critter so the pet never hides it.
+      const wx=wild.position.x,wz=wild.position.z
+      const clear=(x,z)=>x<=wx-1.2||x>=wx+1.2||z<=wz-.8||z>=wz+2.3
+      if(!clear(px,pz)){
+        let best=null,bestGap=0
+        for(const [x,z] of [[pos.x+(pos.x>1.32?1.59:-1.47),pz],...restSpots.map(([dx,dz])=>[pos.x+dx,pos.z+dz])]){
+          if(!walkable(x,z))continue
+          if(mate&&Math.hypot(mate.position.x-x,mate.position.z-z)<.85)continue
+          if(clear(x,z)){best=[x,z];break}
+          const gap=Math.hypot(x-wx,z-wz)
+          if(gap>bestGap){bestGap=gap;best=[x,z]}
+        }
+        if(best){px=best[0];pz=best[1]}
+      }
     }
     if(swimming){
       pet.position.x=5.74+.16*Math.sin(elapsed*1.19)
@@ -707,6 +802,36 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
       }
       walk(pet,dt,tx,tz,move?move.speed*1.11:5.61,px>pos.x?-.147:.183)
     }else pet.userData.update(elapsed,false,elapsed<happyUntil)
+    const showMate=!!mate&&!swimming&&!fishing&&!digging
+    if(mate){
+      mate.visible=mateShadow.visible=showMate
+      if(showMate){
+        let mx=pos.x+(pos.x>1.32?1.59:-1.47),mz=pos.z+.256
+        if(!walkable(mx,mz))for(const [dx,dz] of restSpots){
+          if(walkable(pos.x+dx,pos.z+dz)){mx=pos.x+dx;mz=pos.z+dz;break}
+        }
+        const reach=Math.hypot(mate.position.x-pos.x,mate.position.z-pos.z)
+        const rest=mx>pos.x?-.147:.183
+        if(trick)mate.userData.update(elapsed,false,elapsed<happyUntil)
+        else if(move)walk(mate,dt,mx,mz,move.speed*1.02,rest)
+        else if(reach>1.46)walk(mate,dt,pos.x,pos.z,5.4,rest)
+        else mate.userData.update(elapsed,false,elapsed<happyUntil)
+        mateShadow.position.copy(mate.position);mateShadow.position.y+=.022
+        mateShadow.visible=true
+      }
+    }
+    if(wild){
+      wild.visible=wildShadow.visible=showWild
+      if(showWild){
+        const dx=pos.x-wild.position.x,dz=pos.z-wild.position.z
+        if(dx*dx+dz*dz>.0004){
+          const a=Math.atan2(dx,dz)-wild.rotation.y
+          wild.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*Math.min(1,dt*6)
+        }
+        wild.userData.update(elapsed,false,elapsed<wildHappyUntil)
+        wildShadow.position.copy(wild.position);wildShadow.position.y+=.022
+      }
+    }
     shadowDog.visible=accompanies&&!swimming
     shadowGirl.position.copy(pos);shadowGirl.position.y+=.023
     shadowDog.position.copy(pet.position)
@@ -765,7 +890,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     renderer.render(scene,camera)
   }
   requestAnimationFrame(frame)
-  return {refreshPlayer,setPaused,setNight,setPet,setHome,walkInside:(x,y)=>inside?.walk(x,y),showPet,celebrate,pat,startPlay,petAt:(x,y)=>far?far.petAt(x,y):inside?.petAt(x,y),moveTo,updateGarden,project,setFishing,
+  return {refreshPlayer,setPaused,setNight,setPet,setHome,setPaperMate,setWild,clearWild,cheerWild,walkInside:(x,y)=>inside?.walk(x,y),showPet,celebrate,pat,startPlay,petAt:(x,y)=>far?far.petAt(x,y):inside?.petAt(x,y),moveTo,updateGarden,project,setFishing,
     wakeOwl:()=>inside?.wakeOwl?.(),
     nudgeOwl:()=>inside?.nudgeOwl?.(),
     startPrayer,seekElf,greetElf,updateTrees,actorBehindTree,setSailing,setOcean,
@@ -777,5 +902,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     skip(){if(intro){openingTime=performance.now()-intro.duration*1000}},
     enter(){if(intro){intro.dispose();intro=null;last=0}},
     cancelMove(){stopTrick();if(!play)move=null},
+    get tricking(){return !!trick},
+    wildVisible(){return !!wild&&!swimming&&!fishing&&!digging&&!atlas&&!wishing&&!trail.target&&!trick&&!sailing},
     get playing(){return !!play||!!wishing}}
 }

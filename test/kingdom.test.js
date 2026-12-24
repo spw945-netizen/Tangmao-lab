@@ -35,7 +35,7 @@ test('new kingdoms and both earlier save formats retain pets, inventory and exis
   const s=visitor()
   const fresh={stars:0,blooms:0,lessons:Array(7).fill(0),keptPearls:0,relics:0,day:'',answered:0,summoned:''}
   assert.deepEqual(s.kingdom,fresh)
-  s.friends.dog.name='豆豆'
+  s.friends.chase.name='豆豆'
   s.bag.apple=17
   const legacy=structuredClone(s)
   delete legacy.kingdom
@@ -157,8 +157,8 @@ test('50 full days earn a seventh companion without coins or loss of existing ho
   let s=palace()
   assert.equal(unicornCost,50)
   s.coins=100000
-  for(const id of ['cat','bunny','fox','parrot','penguin'])assert.ok(adopt(s,id))
-  s.friends.penguin.name='小圆'
+  for(const id of ['rocky','marshall','rubble','skye','zuma'])assert.ok(adopt(s,id))
+  s.friends.zuma.name='小圆'
   const pets=structuredClone(s.friends), coins=s.coins
   for(;date<=50;date++){
     assert.equal(s.kingdom.relics,date-1)
@@ -177,7 +177,7 @@ test('50 full days earn a seventh companion without coins or loss of existing ho
   s.friends.unicorn.name='彩云'
   assert.equal(feed(s,animals.unicorn.fav).amount,4)
   s=reload(s)
-  assert.ok(adopt(s,'penguin'))
+  assert.ok(adopt(s,'zuma'))
   assert.ok(adopt(s,'unicorn'))
   assert.equal(s.coins,coins)
   assert.equal(s.friends.unicorn.name,'彩云')
@@ -212,7 +212,7 @@ test('summoning requires the active unicorn, enough fullness and mood, and refre
   t.mock.method(Date,'now',()=>now)
   let s=rider()
   const unavailable=()=>rejected(s,()=>summonGem(s,()=>assert.fail('unavailable roll')),null)
-  assert.ok(adopt(s,'dog'))
+  assert.ok(adopt(s,'chase'))
   unavailable()
   assert.ok(adopt(s,'unicorn'))
   const pet=s.friends.unicorn

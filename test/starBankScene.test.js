@@ -43,8 +43,8 @@ test('the bank has a front-door control, map pin and bank-area entry using exist
   const s=newGame()
   const controls=floatingControls(s)
   assert.equal((controls.match(/data-act="door:bank"/g)||[]).length,1)
-  assert.equal((controls.match(/front-door/g)||[]).length,4,'four front doors: home, store, library, bank')
-  assert.ok(has(controls,'door:home')&&has(controls,'door:store')&&has(controls,'door:library'))
+  assert.equal((controls.match(/front-door/g)||[]).length,5,'five front doors: home, store, library, bank, paper')
+  assert.ok(has(controls,'door:home')&&has(controls,'door:store')&&has(controls,'door:library')&&has(controls,'door:paper'))
   assert.ok(controls.includes('i-bank'),'the bank door uses the registered bank icon')
   const map=atlas(s)
   assert.ok(has(map,'go:bank'))
@@ -85,13 +85,13 @@ test('the fourth room can be reached from the bank map stop and the door is alig
   alignLand(host,{x:-.66,z:1.94},s,false,false)
   assert.ok(!host.innerHTML.includes('door:bank'))
 
-  // the fourth door is the bank's, and only the matching destination beckons
+  // the five doors are home, store, library, bank and paper; only the matching destination beckons
   const project=(x,y,z)=>[x*10,y*10,z]
-  for(const [j,dest] of ['home','store','library','bank'].entries()){
-    const nodes=[0,1,2,3,4,5].map(()=>({classList:{on:false,toggle(c,v){if(c==='beckon')this.on=v}},style:{}}))
+  for(const [j,dest] of ['home','store','library','bank','paper'].entries()){
+    const nodes=[0,1,2,3,4,5,6].map(()=>({classList:{on:false,toggle(c,v){if(c==='beckon')this.on=v}},style:{}}))
     alignDoors(nodes,project,dest)
-    for(let k=0;k<4;k++)assert.equal(nodes[k+2].classList.on,k===j,dest+' door beckon '+k)
-    for(let k=0;k<4;k++){
+    for(let k=0;k<5;k++)assert.equal(nodes[k+2].classList.on,k===j,dest+' door beckon '+k)
+    for(let k=0;k<5;k++){
       assert.match(nodes[k+2].style.cssText,/left:-?\d/)
       assert.match(nodes[k+2].style.cssText,/width:\d/)
       assert.match(nodes[k+2].style.cssText,/height:\d/)
@@ -101,7 +101,7 @@ test('the fourth room can be reached from the bank map stop and the door is alig
 
 test('the bank door hit area is projected onto the rotated front wall',()=>{
   const project=(x,y,z)=>[x*10,y*10,z]
-  const nodes=[0,1,2,3,4,5].map(()=>({classList:{on:false,toggle(c,v){if(c==='beckon')this.on=v}},style:{}}))
+  const nodes=[0,1,2,3,4,5,6].map(()=>({classList:{on:false,toggle(c,v){if(c==='beckon')this.on=v}},style:{}}))
   alignDoors(nodes,project,'bank')
   const style=nodes[5].style.cssText
   const left=Number(style.match(/left:(-?[\d.]+)px/)[1]),top=Number(style.match(/top:(-?[\d.]+)px/)[1])

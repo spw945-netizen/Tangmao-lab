@@ -386,6 +386,36 @@ Object.assign(artwork,{
     both(p('M14 54Q1 64 5 77Q8 86 18 75L23 63','midnight','1b284a',3.6)+line('M12 63L10 68','5873a3',3))+
     birdEyes(45)+p('M39 54Q50 46 61 54Q63 57 59 60Q50 68 41 60Q37 57 39 54Z','amber','c85a26',3)+
     gleam('M45 55L50 54',3)+line('M32 18Q38 14 44 14','7d99c3',4),
+  chase: both(p('M11 44Q4 15 13 6Q27 2 43 27Z','charcoal','272537',4)+
+    p('M15 36Q12 21 16 13Q25 16 34 31Z','brown'))+
+    p('M50 21C77 21 93 38 93 60Q93 92 50 92Q7 92 7 60C7 38 23 21 50 21Z','toast','7a3e1f',4)+
+    p('M50 22Q77 22 86 45Q72 36 50 36Q28 36 14 45Q23 22 50 22Z','charcoal')+
+    p('M24 78Q30 60 50 60Q70 60 76 78Q68 93 50 93Q32 93 24 78Z','shell')+
+    petEyes(55,'2b2028'),
+  rocky: both(p('M13 47Q2 27 9 8Q22 5 41 29Q34 36 28 46Z','steel','5b7186',4)+
+    p('M15 38Q11 25 14 16Q21 17 31 33Z','petal'))+
+    p('M50 19C78 19 94 37 94 61Q94 92 50 92Q6 92 6 61C6 37 22 19 50 19Z','shell','8d7a68',4)+
+    p('M72 30Q86 40 88 57Q78 57 70 47Q64 39 72 30Z','steel')+
+    p('M34 27Q44 22 52 32Q42 38 33 33Z','steel')+
+    petEyes(57,'3d3038'),
+  marshall: both(rot(-12,e(16,52,11,24,'charcoal','272537',3.5),18,24)+e(18,56,5,14,'charcoal'))+
+    p('M50 18C78 18 94 37 94 61Q94 92 50 92Q6 92 6 61C6 37 22 18 50 18Z','shell','8d7a68',4)+
+    dot(31,31,8,'charcoal')+dot(70,43,6,'charcoal')+dot(61,27,4,'charcoal')+
+    petEyes(57,'2c2530'),
+  rubble: both(p('M12 40Q6 22 16 14Q30 14 40 30Q32 38 28 42Z','brown','663826',4)+
+    p('M16 34Q14 25 18 21Q25 23 31 32Z','toast'))+
+    p('M50 20C82 20 95 38 95 62Q95 93 50 93Q5 93 5 62C5 38 18 20 50 20Z','apricot','9a4b25',4)+
+    p('M24 78Q30 58 50 58Q70 58 76 78Q66 93 50 93Q34 93 24 78Z','shell')+
+    both(line('M25 47L31 42','9a4b25',5))+
+    petEyes(56,'3a2930'),
+  skye: both(rot(-10,e(16,54,11,25,'honey','b96a1f',3.5),18,22)+rot(-10,e(16,57,5.5,15,'sunshine'),18,24))+
+    p('M50 18C76 18 92 36 92 60Q92 91 50 91Q8 91 8 60C8 36 24 18 50 18Z','shell','a5744d',4)+
+    p('M50 18Q61 18 62 37Q55 42 50 31Q45 42 38 37Q39 18 50 18Z','peach')+
+    petEyes(55,'d46672'),
+  zuma: both(e(15,54,11,23,'brown','5d3320',3.5)+e(15,57,5.5,14,'toast'))+
+    p('M50 18C77 18 93 37 93 61Q93 92 50 92Q7 92 7 61C7 37 23 18 50 18Z','toast','7a3e1f',4)+
+    p('M24 77Q31 60 50 60Q69 60 76 77Q67 92 50 92Q33 92 24 77Z','apricot')+
+    petEyes(57,'33232c'),
   house: r(65,12,17,39,4,'wood','8d502b',3)+r(14,37,72,53,8,'shell','a36634',4)+
     p('M7 43L43 10Q50 4 57 10L93 43Q99 51 89 56Q85 58 80 53L50 27L20 53Q15 58 11 56Q1 52 7 43Z','red','b6472a',4)+
     p('M36 89V66C36 47 64 47 64 66V89Z','lagoon','92572b',3.5)+
@@ -558,7 +588,7 @@ Object.assign(artwork,{
 })
 
 // The same face on the label and in the shelf row helps early readers.
-for(const [id,color] of Object.entries({dog:'sunshine',cat:'orange',bunny:'blush',fox:'red',parrot:'jade',penguin:'sky',unicorn:'opal'})){
+for(const [id,color] of Object.entries({chase:'sunshine',rocky:'jade',marshall:'red',rubble:'orange',skye:'blush',zuma:'sky',unicorn:'opal'})){
   artwork[id+'Can']=rot(-6,
     e(50,77,39,16,'steel','426483',4)+
     p('M11 23H89V76C88 92 12 92 11 76Z',color,'805c51',3.5)+
@@ -567,6 +597,54 @@ for(const [id,color] of Object.entries({dog:'sunshine',cat:'orange',bunny:'blush
     rot(-8,e(52,20,13,6,'6b98b0','ffffff',4)+dot(43,22,3,'b6c7dc'))+
     line('M18 38V58','fff5d8',4)+dot(51,59,21,'fffef1')+place(51,59,.41,artwork[id]))
 }
+// Legacy link boards still carry dogCan tiles; keep that label renderable.
+artwork.dogCan=artwork.chaseCan
+// Rescue-squad gear: every pup has a hat, a pack and a badge in its colour.
+const squadInk={Chase:['243f6b','14284a'],Rocky:['2f9e6e','195e41'],Marshall:['e8423a','9c2822'],Rubble:['ffc02e','b47a17'],Skye:['f58aae','b65579'],Zuma:['2e8fd0','1a5c8b']}
+function equipHat(pup,mark){
+  const [c,d]=squadInk[pup]
+  return rot(-4,
+    p('M24 60Q19 20 50 17Q81 20 76 60Z',c,d,4)+
+    gleam('M31 32Q35 23 45 22',4)+mark+
+    p('M13 55Q50 66 87 55Q95 59 88 69Q50 86 12 69Q5 59 13 55Z',d,d,4)+
+    p('M25 61Q50 69 75 61L71 67Q50 76 29 67Z',c))
+}
+function equipPack(pup,mark){
+  const [c,d]=squadInk[pup]
+  return rot(-3,
+    line('M37 24Q37 5 50 8Q63 5 63 24',d,6)+
+    both(r(9,42,10,32,5,d,d,3))+
+    r(19,24,62,66,16,c,d,4)+
+    r(23,29,54,24,12,'fff2d6',d,3)+
+    gleam('M31 35Q34 32 42 32',3.5)+
+    dot(50,66,17,'fff6dd',d,3)+mark)
+}
+function equipBadge(pup,mark){
+  const [c,d]=squadInk[pup]
+  return rot(-3,
+    r(9,26,82,17,8,c,d,3.6)+
+    gleam('M17 31H37',3.2)+both(r(15,25,8,19,3,'ffd75c','a8671b',2.4))+
+    p('M50 34L75 41V61Q75 81 50 93Q25 81 25 61V41Z','gold','a8671b',4)+
+    p('M50 42L68 47V61Q68 75 50 85Q32 75 32 61V47Z',c,d,3)+mark)
+}
+artwork.hatChase=equipHat('Chase',line('M22 50Q50 58 78 50','ffd75c',6)+star(50,41,.24,'gold','a8671b',3))
+artwork.hatRocky=equipHat('Rocky',p('M50 27L63 48H37Z','fff6dd','195e41',3)+p('M50 37L56 46H44Z','2f9e6e'))
+artwork.hatMarshall=equipHat('Marshall',star(50,42,.25,'ffe17a','a8641b',3)+line('M26 51Q50 59 74 51','ffe17a',5))
+artwork.hatRubble=equipHat('Rubble',line('M26 51Q50 59 74 51','b06a2e',6)+dot(50,40,7,'fff6cf','b06a2e',3)+shine(47,37,3,2))
+artwork.hatSkye=equipHat('Skye',both(e(37,39,12,8.5,'sky','ffffff',3.4)+dot(36,37,2.6,'ffffff'))+line('M42 38H58','ffffff',5)+both(e(23,55,7,9,'e27a9e','b65579',3)))
+artwork.hatZuma=equipHat('Zuma',line('M26 51Q50 59 74 51','ffffff',6)+dot(50,39,9,'ffe57a','b47a17',3.4)+shine(47,36,3.4,2))
+artwork.packChase=equipPack('Chase',star(50,66,.36,'gold','a8671b',5))
+artwork.packRocky=equipPack('Rocky',p('M50 54L64 76H36Z','2f9e6e')+p('M50 63L56 73H44Z','fff6dd'))
+artwork.packMarshall=equipPack('Marshall',r(41,59,16,14,5,'e8423a','9c2822',2.6)+r(54,61,11,7,3,'honey','8f4b2b',2.4)+gleam('M44 62H49',2.4))
+artwork.packRubble=equipPack('Rubble',line('M50 77V67','8f4b2b',5)+p('M42 67Q42 56 50 56Q58 56 58 67Z','ffc02e','b47a17',2.6))
+artwork.packSkye=equipPack('Skye',both(p('M38 64Q27 55 30 47Q41 50 46 63Z','f58aae','b65579',2.6))+dot(50,66,5,'fff6dd','b65579',2.4))
+artwork.packZuma=equipPack('Zuma',r(44,56,12,21,5,'ffd85a','a56b1c',2.6)+r(47,51,6,7,2,'steel','3b5a76',2.2)+gleam('M46 62V69',2.6))
+artwork.badgeChase=equipBadge('Chase',star(50,62,.28,'fff6cf','a8671b',3))
+artwork.badgeRocky=equipBadge('Rocky',p('M50 52L62 72H38Z','fff6dd','195e41',2.6)+p('M50 60L56 70H44Z','2f9e6e'))
+artwork.badgeMarshall=equipBadge('Marshall',p('M50 51Q41 62 44 71Q50 80 58 72Q61 62 53 57Q55 66 51 67Q49 62 50 51Z','ffe17a','a8641b',2.6))
+artwork.badgeRubble=equipBadge('Rubble',line('M50 77V66','fff6cf',5)+p('M42 66Q42 55 50 55Q58 55 58 66Z','ffc02e','a8671b',2.6))
+artwork.badgeSkye=equipBadge('Skye',both(p('M48 65Q37 57 39 48Q49 51 49 63Z','fff6cf','b65579',2.4))+dot(50,66,5,'fff6cf','b65579',2.4))
+artwork.badgeZuma=equipBadge('Zuma',line('M40 66Q45 59 50 66T60 66','fff6cf',5))
 artwork.robot=line('M50 22V10','187a83',6)+dot(50,9,7,'gold','ce6b2c')+
   r(2,42,96,24,11,'honey','a15c1e',3)+r(10,19,80,67,22,'milk','196878',4)+
   r(17,30,66,45,16,'midnight','59c1b4',3)+both(e(35,48,5,9,'9affe2')+line('M23 60H30','ff9785',4))+
@@ -746,3 +824,185 @@ artwork.owl = both(p('M30 34L15 10Q33 10 43 27','milk','8b5a3b',4))+
   both(dot(22,72,6,'blush','d66b73',2))+
   star(50,84,.18,'gold','b56c1c',3)+
   line('M36 18Q50 25 64 18','e5c398',3)
+Object.assign(artwork,{
+  paper: rot(-7,
+    r(30,10,58,68,9,'honey','a05a2d',3.8)+
+    p('M22 22H62L82 42V84Q82 90 76 90H26Q20 90 20 84V28Q20 22 26 22Z','shell','96562f',3.8)+
+    p('M62 22L82 42H70Q62 42 62 34Z','sunshine','96562f',3.4)+
+    place(45,64,.40,paw('ffb340'))+line('M30 36H46','e2ac74',4))+
+    spark(86,14,.22)+spark(13,74,.18,'e9fbff'),
+  sticker: rot(8,dot(50,50,41,'sunshine','c9721c',4)+dot(50,50,32,'shell','eda63c',2.6)+
+    star(50,50,.66,'berry','a83240',3)+p('M79 76Q89 71 93 82Q92 89 84 92Z','milk','c98a4a',3)+
+    line('M22 42Q24 27 38 21','fff6c5',4))+spark(14,78,.19)+spark(88,17,.16),
+  scissors: rot(-4,line('M18 84L84 8','7a9fb4',11)+line('M20 80L79 13','f6fcff',3.6)+
+    line('M82 84L16 8','7a9fb4',11)+line('M80 80L21 13','f6fcff',3.6)+
+    e(17,85,11,14,'-','ed5a55',8)+e(83,85,11,14,'-','ed5a55',8)+
+    dot(50,46,6.5,'gold','a05a24',2.6)+dot(48,44,2,'fff7bf')),
+  panda: both(dot(27,27,15,'charcoal','262435',3.6))+
+    p('M50 20C77 20 92 38 92 61Q92 93 50 93Q8 93 8 61C8 38 23 20 50 20Z','milk','8d6a4f',3.6)+
+    both(rot(-18,e(33,52,11,13.5,'charcoal'),33,52)+dot(35,50,3.8,'ffffff')+dot(36.5,51.5,1.6,'38313c'))+
+    both(e(20,68,6.4,3.8,'ff9aa2'))+
+    p('M43 64Q50 60 57 64Q60 69 55 74Q50 79 45 74Q40 69 43 64Z','charcoal')+
+    line('M50 73Q47 79 42 77M50 73Q53 79 58 77','4a3a40',3.4)+gleam('M22 34Q28 25 38 22',4),
+  whale: line('M46 32Q43 20 50 10','5ac8e6',5.5)+
+    dot(36,13,4.5,'sky','2f7fae',2.4)+dot(62,9,4,'lagoon','1d8b8b',2.4)+dot(74,20,3.2,'sky','2f7fae',2.2)+
+    p('M86 58Q96 42 97 26Q87 30 82 41Q76 27 65 23Q69 40 78 54Z','sky','26709e',4)+
+    p('M10 60C10 34 34 22 58 28C78 33 90 48 88 64C86 82 68 90 48 90C26 90 10 82 10 60Z','sky','26709e',4)+
+    p('M13 66C30 80 66 82 86 66C80 84 68 90 48 90C28 90 16 82 13 66Z','shell')+
+    p('M50 72Q62 68 70 84Q56 86 48 78Z','sea','21729b',3.2)+
+    dot(32,55,5,'233247')+dot(30.5,53.5,1.8,'ffffff')+dot(42,65,5.5,'ff9ca7')+
+    line('M17 67Q25 72 34 69','1f6a92',3.4)+gleam('M25 41Q32 35 42 34',4),
+  dino: p('M78 66Q95 68 98 86Q85 90 74 80Z','lime','2f8a4c',3.6)+
+    p('M55 22L62 5L71 24Z','honey','b9651f',3.2)+p('M40 18L45 3L57 17Z','honey','b9651f',3.2)+
+    p('M72 34L83 22L87 43Z','honey','b9651f',3.2)+
+    p('M14 56C14 30 36 16 58 22C78 27 88 44 85 64C82 82 65 91 46 89C26 87 10 78 14 56Z','lime','2f8a4c',4)+
+    p('M58 86C74 82 84 72 85 62C86 84 66 92 46 90C40 90 35 89 31 87C40 88 50 88 58 86Z','clover')+
+    p('M28 56C34 58 42 58 50 55C58 64 62 76 56 86C44 88 30 84 24 74C22 66 24 60 28 56Z','shell')+
+    e(34,48,8.6,10.5,'291c27')+dot(32,45,3.2,'fffdf2')+dot(36,51,1.6,'c69979')+
+    dot(26,62,5.6,'ff9ca7')+line('M15 65Q22 70 30 67','2c7f4b',3.4)+
+    e(20,81,9,7,'lime','2f8a4c',3.4)+line('M17 84V86M22 84V86','2c7f4b',2.4)+
+    gleam('M36 26Q44 23 52 25',4)
+})
+// Wild critters for pet brawls and the guard shield
+Object.assign(artwork,{
+  hedgehog:
+    p('M10 64L16 46L4 36L20 30L16 14L32 20L40 6L50 18L64 8L68 24L84 20L80 38L94 48L84 64L70 72L50 74L30 72Z','brown','663826',3.4)+
+    e(50,62,35,26,'shell','96562f',3.6)+
+    both(dot(21,46,6,'toast','663826',2.6))+
+    both(dot(36,58,3.8,'291c27')+dot(34.8,56.4,1.5,'ffffff'))+
+    both(e(23,69,6,4,'ff9aa2'))+
+    dot(50,68,5,'292331')+dot(48.6,66.4,1.6,'a59080')+
+    line('M50 73Q45 78 40 75M50 73Q55 78 60 75','4a3a40',2.8)+
+    both(e(36,90,8,4.5,'toast','663826',2.8))+
+    gleam('M26 52Q32 44 42 42',4)+spark(88,78,.2)+spark(16,86,.15,'fff797'),
+  squirrel:
+    p('M58 86C86 94 100 72 95 50C91 32 74 19 58 26C46 32 49 48 61 48C71 48 80 52 78 62C76 72 62 74 52 78Z','orange','a4431d',3.6)+
+    line('M70 72C84 68 89 56 83 44C79 36 71 33 65 36','ffdf9a',4)+
+    both(e(31,91,10,5,'toast','8f3d1a',2.8))+
+    e(50,74,24,20,'amber','8f3d1a',3.6)+
+    e(46,76,14,13,'shell')+
+    both(p('M28 24Q20 6 36 10Q45 12 42 26Z','orange','8f3d1a',3.2)+p('M30 21Q26 13 34 15Q38 17 36 23Z','ffb7b0'))+
+    e(50,42,29,27,'orange','8f3d1a',3.8)+
+    both(e(26,52,6,4,'ff9aa2'))+
+    both(dot(38,38,4,'291c27')+dot(36.7,36.3,1.6,'ffffff'))+
+    e(50,52,16,13,'shell','a4431d',3)+
+    dot(50,48,4.2,'4a2a20')+dot(48.6,46.6,1.5,'c69979')+
+    line('M50 52Q45 58 40 55M50 52Q55 58 60 55','6b3a22',2.6)+
+    r(45.6,58,3.6,5.4,1.6,'shell','96562f',1.8)+r(50.8,58,3.6,5.4,1.6,'shell','96562f',1.8)+
+    e(50,81,7.6,9,'toast','7a3f1e',2.8)+
+    p('M40 76Q50 67 60 76Q50 80 40 76Z','brown','663826',2.6)+
+    line('M50 70L51 64','663826',3)+gleam('M46 84L46 81',2.6)+
+    both(dot(39,78,4.6,'orange','8f3d1a',2.4))+
+    spark(86,13,.2)+spark(12,32,.16,'fff797'),
+  raccoon:
+    e(64,78,10,12,'shell','5f6b78',3.2)+
+    rot(-24,e(75,70,10.5,11,'charcoal','262334',3.2),75,70)+
+    e(84,57,11,11.5,'shell','5f6b78',3.2)+
+    e(88,42,9.5,11,'charcoal','262334',3.2)+
+    both(e(33,90,9,5,'charcoal','262334',2.8))+
+    e(50,74,24,20,'steel','5f6b78',3.6)+
+    e(46,77,14,12,'shell')+
+    both(p('M24 28Q14 8 32 12Q43 14 40 30Z','steel','5f6b78',3.2)+p('M27 25Q22 15 32 17Q37 18 35 26Z','ffb7b0'))+
+    p('M16 48C16 28 32 19 50 19C68 19 84 28 84 48C84 64 68 72 50 72C32 72 16 64 16 48Z','steel','5f6b78',3.6)+
+    p('M43 20Q50 15 57 20L54 37Q50 41 46 37Z','shell')+
+    e(33,45,12,8.5,'charcoal')+e(67,45,12,8.5,'charcoal')+e(50,43,10,6,'charcoal')+
+    both(e(24,56,5,3.4,'ff9aa2'))+
+    both(dot(34,45,4.2,'ffffff')+dot(35.2,45.6,2.2,'201c24'))+
+    e(50,60,15,10,'shell','5f6b78',2.8)+
+    e(50,56,4.8,3.8,'262334')+dot(48.6,54.8,1.4,'ffffff')+
+    line('M50 60Q45 65 40 62M50 60Q55 65 60 62','3f3a44',2.6)+
+    both(dot(40,81,4.6,'charcoal','262334',2.4))+
+    spark(14,30,.16)+spark(88,84,.18,'fff797'),
+  boar:
+    p('M30 26L34 8L44 20L52 6L60 20L70 10L72 28Z','toast','663826',3.2)+
+    both(p('M20 36Q6 26 10 12Q26 16 32 32Z','brown','663826',3.4)+p('M22 32Q14 24 16 18Q24 21 28 30Z','ffb7b0'))+
+    both(e(31,91,9,5,'earth','663826',2.8))+
+    e(50,62,38,32,'brown','663826',4)+
+    e(50,68,24,17,'apricot','97462a',3.4)+
+    both(e(43,67,3.2,4.4,'663826')+dot(42,65.6,1.1,'ffcf9c'))+
+    both(dot(33,50,4.2,'291c27')+dot(31.8,48.4,1.6,'ffffff'))+
+    both(line('M25 42L37 45','663826',3.4))+
+    both(e(20,62,6,4,'ff9aa2'))+
+    both(p('M28 78Q22 70 27 62Q33 69 34 76Z','shell','96562f',2.8))+
+    gleam('M22 40Q28 30 40 28',4.5)+spark(88,16,.18)+spark(12,80,.15),
+  deer:
+    both(p('M30 34L24 20L13 12L24 17L21 4L29 16L36 6L31 22L35 32Z','shell','96562f',2.8))+
+    both(p('M22 42Q4 38 8 22Q24 25 34 38Z','apricot','97462a',3.2)+p('M22 38Q12 35 14 28Q22 30 28 36Z','ffb7b0'))+
+    e(50,78,26,16,'apricot','97462a',3.6)+
+    e(50,81,15,10,'shell')+
+    dot(34,76,2.8,'fff4ca')+dot(64,74,2.4,'fff4ca')+dot(42,72,2,'fff4ca')+
+    both(e(38,93,8,4.4,'brown','663826',2.6))+
+    e(50,44,26,24,'apricot','97462a',3.6)+
+    both(e(27,55,6,4,'ff9aa2'))+
+    both(dot(38,44,4.4,'2b1c22')+dot(36.6,42.4,1.7,'ffffff'))+
+    dot(44,30,2,'fff4ca')+dot(56,30,2,'fff4ca')+
+    e(50,57,13,10,'shell','97462a',2.8)+
+    e(50,53,4.4,3.6,'663826')+dot(48.8,52,1.3,'ffd6ac')+
+    line('M50 57Q45 62 40 59M50 57Q55 62 60 59','6b3a22',2.6)+
+    gleam('M28 32Q33 25 42 22',3.6)+spark(87,20,.18)+spark(12,70,.14),
+  crab:
+    both(line('M22 68L9 74 M25 77L12 83 M30 85L19 90','c24836',4.4))+
+    both(p('M32 50 C14 48 6 34 12 24 C19 13 35 17 38 30 L29 34 L34 42Z','red','a42f26',3.4)+
+      p('M31 58 C18 62 10 54 12 46 C16 39 28 43 32 50Z','berry','a42f26',3.2)+
+      gleam('M17 27Q20 22 27 22',3))+
+    e(50,64,31,23,'red','a42f26',3.8)+
+    e(50,67,19,13,'shell')+
+    both(e(23,71,5.5,3.6,'ff9aa2'))+
+    both(line('M38 46V31','a42f26',4.6)+dot(38,26,10,'shell','a42f26',3.2)+dot(39,26,4.4,'291c27')+dot(37.5,24.2,1.8,'ffffff'))+
+    line('M50 67Q45 74 39 71M50 67Q55 74 61 71','8f3a2e',2.8)+
+    dot(38,60,2.6,'e2604c')+dot(58,56,3,'e2604c')+dot(62,68,2.2,'e2604c')+
+    gleam('M26 56Q34 51 44 52',3.6)+spark(88,16,.18)+spark(10,38,.14,'fff797'),
+  gull:
+    both(p('M37 85 L33 94 L47 91 L43 85Z','orange','a04a22',2.6))+
+    p('M26 74 L7 84 L15 90 L31 82Z','steel','5f6b78',3.2)+
+    e(48,62,25,26,'shell','5f6b78',3.6)+
+    p('M57 43 C79 47 91 60 85 74 C77 88 57 84 51 69Z','steel','5f6b78',3.4)+
+    p('M70 66 C79 70 83 76 80 82 C73 84 67 78 65 71Z','5f6b78','4c5866',2.8)+
+    line('M60 52Q73 62 70 76 M55 57Q64 66 61 78','5f6b78',2.6)+
+    e(43,38,22,20,'shell','5f6b78',3.6)+
+    p('M24 37 L5 43 L25 50Z','honey','9d5424',3.2)+
+    line('M23 43H12','f08a2a',2.6)+
+    dot(48,36,4.6,'291c27')+dot(46.5,34.2,1.8,'ffffff')+
+    dot(31,46,5,'ffb7a0')+
+    line('M8 16Q17 12 26 16','9fd6e8',3.2)+
+    gleam('M34 52Q41 48 49 47',3.6)+spark(88,18,.18)+spark(14,62,.14,'fff797'),
+  octopus:
+    both(p('M18 62 C8 68 6 82 14 89 C23 93 31 86 27 79 C25 75 19 78 21 83','grape','6b47a8',3.4)+
+      p('M33 72 C29 80 31 89 39 91 C45 90 45 83 40 81','grape','6b47a8',3.2)+
+      dot(16,78,2.4,'shell','6b47a8',1.2)+dot(23,87,2,'shell','6b47a8',1.2))+
+    p('M19 54 C19 26 34 12 50 12 C66 12 81 26 81 54 C81 66 68 72 50 72 C32 72 19 66 19 54Z','grape','6b47a8',3.8)+
+    both(dot(37,44,9.5,'shell','6b47a8',2.8)+dot(38,44,4.6,'291c27')+dot(36.4,42.2,1.8,'ffffff'))+
+    both(e(24,57,5.6,3.6,'ff9aa2'))+
+    line('M50 54Q45 62 38 58M50 54Q55 62 62 58','6b47a8',2.8)+
+    dot(30,24,2.4,'e8d4ff')+dot(66,32,2,'e8d4ff')+
+    gleam('M34 28Q41 20 51 18',4.4)+spark(88,16,.18)+spark(12,36,.14,'fff797'),
+  frog:
+    both(p('M25 70 C12 70 9 86 20 92 C33 96 40 84 33 74Z','clover','267a3f',3.4)+
+      p('M8 86 Q16 82 25 88 Q16 96 8 90Z','clover','267a3f',3)+
+      line('M30 78Q27 84 30 89','8ee35a',3))+
+    e(50,64,29,25,'lime','267a3f',3.8)+
+    e(50,68,19,15,'shell')+
+    both(dot(34,31,16,'lime','267a3f',3.6)+dot(34,29,9.5,'shell','267a3f',2.8)+dot(35,29,4.6,'291c27')+dot(33.4,27.2,1.8,'ffffff'))+
+    both(e(23,60,5.6,3.6,'ff9aa2'))+
+    line('M50 57Q42 67 31 62M50 57Q58 67 69 62','267a3f',3.2)+
+    dot(46,43,2,'267a3f')+dot(54,43,2,'267a3f')+
+    dot(64,48,3,'3f9646')+dot(72,56,2.4,'3f9646')+dot(78,46,2,'3f9646')+
+    gleam('M25 72Q30 68 37 68',3.4)+spark(88,16,.18)+spark(12,32,.14,'fff797'),
+  owl:
+    both(p('M22 30 L15 6 L39 20Z','toast','663826',3.4)+p('M23 24 L20 13 L31 20Z','ffb7a0'))+
+    both(p('M16 54 C6 62 5 78 14 88 C23 84 25 68 25 57Z','earth','663826',3.2))+
+    p('M19 56 C19 30 32 17 50 17 C68 17 81 30 81 56 C81 80 68 91 50 91 C32 91 19 80 19 56Z','toast','663826',3.8)+
+    p('M50 34 C65 34 73 46 73 62 C73 77 63 86 50 86 C37 86 27 77 27 62 C27 46 35 34 50 34Z','shell')+
+    line('M36 56Q42 62 48 56 M52 56Q58 62 64 56 M40 69Q46 75 52 69 M54 69Q60 75 66 69','b77b45',2.4)+
+    both(dot(37,42,15,'shell','663826',3.2)+dot(37,42,10,'honey','a35424',2.4)+dot(37,42,5,'291c27')+dot(35.4,40.2,2,'ffffff'))+
+    p('M50 45 L43 55 L50 63 L57 55Z','honey','a35424',2.8)+
+    both(line('M40 92V98 M46 93L48 98','c67a21',3.4))+
+    gleam('M26 40Q29 31 36 27',3.6)+spark(88,18,.18)+spark(12,62,.14,'fff797'),
+  shield:
+    p('M50 7C63 17 76 19 88 19C88 52 80 76 50 94C20 76 12 52 12 19C24 19 37 17 50 7Z','honey','9d5424',4)+
+    p('M50 17C60 24 70 26 79 26C79 52 72 70 50 84C28 70 21 52 21 26C30 26 40 24 50 17Z','jade','0f6b53',3)+
+    line('M50 22V80','61e3b2',2.2)+
+    star(50,46,.5,'gold','c9791c',2.6)+
+    dot(25,36,2.4,'fff4a8')+dot(75,36,2.4,'fff4a8')+
+    gleam('M21 26Q23 21 28 17',3.6)+spark(84,12,.19)+spark(14,76,.15)
+})

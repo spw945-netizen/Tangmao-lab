@@ -34,10 +34,10 @@ test('a miss spends one cast, closes that question and records a mistake without
 test('five selections are shared by all pets, survive reloads and include both hits and misses',()=>{
   let s=newGame()
   s.coins=45
-  assert.ok(adopt(s,'cat'))
+  assert.ok(adopt(s,'rocky'))
   for(let i=0;i<5;i++){
     assert.equal(fishingLeft(s),5-i)
-    assert.ok(adopt(s,i%2?'cat':'dog'))
+    assert.ok(adopt(s,i%2?'rocky':'chase'))
     const q=question(s)
     const result=answerFishing(s,q,i%2?wrong(q):q.answer)
     assert.deepEqual(result,i%2?{miss:true}:{miss:false,coins:5,bonus:false,rewarded:true})
@@ -88,7 +88,7 @@ test('ordinary questions and crop quizzes never spend casts, paid catches share 
 test('unselected, superseded, invalid and ruled-out options do not use the fishing allowance',()=>{
   const s=newGame()
   s.coins=45
-  assert.ok(adopt(s,'cat'))
+  assert.ok(adopt(s,'rocky'))
   const before=structuredClone(s)
   const old=question(s),q=question(s)
   assert.equal(answerFishing(s,old,old.answer),null)
@@ -99,7 +99,7 @@ test('unselected, superseded, invalid and ruled-out options do not use the fishi
   assert.deepEqual(s,before)
   const ruledOut=hint(s,q)
   assert.ok(q.options.includes(ruledOut)&&ruledOut!==q.answer)
-  assert.equal(s.friends.cat.fullness,60)
+  assert.equal(s.friends.rocky.fullness,60)
   assert.equal(answerFishing(s,q,ruledOut),null)
   assert.equal(fishingLeft(s),5)
   assert.ok(answerFishing(s,q,q.answer))

@@ -9,8 +9,8 @@ export function sandAt(x,z){
 }
 
 const stride={
-  player:[.72,.154,.52],dog:[.56,.161,.46],cat:[.51,.137,.41],
-  bunny:[.54,.148,.44],fox:[.57,.155,.46],parrot:[.42,.116,.37],penguin:[.49,.165,.43],unicorn:[.59,.16,.43]
+  player:[.72,.154,.52],chase:[.56,.161,.46],rocky:[.51,.137,.41],
+  marshall:[.54,.148,.44],rubble:[.57,.155,.46],skye:[.42,.116,.37],zuma:[.49,.165,.43],unicorn:[.59,.16,.43]
 }
 const ids=Object.keys(stride)
 export const trackLife=11

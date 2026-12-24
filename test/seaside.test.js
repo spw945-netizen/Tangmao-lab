@@ -59,7 +59,7 @@ function solve(s) {
 
 test('old saves gain independent, empty seaside games without changing current progress',()=>{
   const old=newGame()
-  old.friends.dog.name='豆豆'
+  old.friends.chase.name='豆豆'
   old.xp=31
   old.bag.shell=9
   old.taken=['wood']
@@ -84,12 +84,12 @@ test('the original version-1 saves migrate XP, daily limits, difficulty and mini
   for(const key of ['pool','sand','daily','limit','rangeVersion']) delete old[key]
   delete old.xp
   delete old.xpDay
-  delete old.friends.dog.fullness
-  old.friends.dog.affection=41
+  delete old.friends.chase.fullness
+  old.friends.chase.affection=41
   old.level='20'
   const s=reload(old)
   assert.equal(s.xp,16)
-  assert.equal(s.friends.dog.fullness,80)
+  assert.equal(s.friends.chase.fullness,80)
   assert.equal(s.level,'50')
   assert.equal(s.limit,10)
   assert.deepEqual(s.daily,{date:today(),count:0,login:0,math:0,games:0,freeHint:true})
@@ -174,9 +174,9 @@ test('the penguin gives one extra hint per board, separate from daily and paid h
   s.coins=140
   const board=s.pool.board=createBoard(1,first)
   unchanged(s,()=>penguinHint(s,board))
-  assert.ok(adopt(s,'penguin'))
+  assert.ok(adopt(s,'zuma'))
   assert.deepEqual(penguinHint(s,board),{kind:'hint',pair:findPair(board),coins:0})
-  assert.equal(s.friends.penguin.fullness,60)
+  assert.equal(s.friends.zuma.fullness,60)
   assert.equal(s.coins,50)
   assert.equal(dailyStatus(s).freeHint,true)
   unchanged(s,()=>penguinHint(s,board))
@@ -186,11 +186,11 @@ test('the penguin gives one extra hint per board, separate from daily and paid h
   unchanged(s,()=>penguinHint(s,s.pool.board))
   assert.equal(poolHint(s,s.pool.board).coins,0)
   assert.equal(poolHint(s,s.pool.board,true).coins,50)
-  assert.equal(s.friends.penguin.fullness,60)
+  assert.equal(s.friends.zuma.fullness,60)
   assert.ok(clearPool(s,finish(s.pool.board)))
   s.pool.board=createBoard(2,last)
   assert.ok(penguinHint(s,s.pool.board))
-  assert.equal(s.friends.penguin.fullness,40)
+  assert.equal(s.friends.zuma.fullness,40)
   assert.equal(dailyStatus(s).freeHint,false)
   assert.deepEqual(reload(s),s)
 })
@@ -198,13 +198,13 @@ test('the penguin gives one extra hint per board, separate from daily and paid h
 test('blocked, stale and locked boards cannot spend the penguin’s fullness',()=>{
   const s=newGame()
   s.coins=90
-  assert.ok(adopt(s,'penguin'))
+  assert.ok(adopt(s,'zuma'))
   for(const invalid of [null,{},blockedBoard(),finish(createBoard(1)),createBoard(2)]){
     unchanged(s,()=>penguinHint(s,invalid))
   }
   const board=s.pool.board=createBoard(1)
   unchanged(s,()=>penguinHint(s,structuredClone(board)))
-  s.friends.penguin.fullness=19
+  s.friends.zuma.fullness=19
   unchanged(s,()=>penguinHint(s,board))
   for(const invalid of [1,'true',null,[]]){
     board.penguinUsed=invalid
@@ -226,7 +226,7 @@ test('one free hint is shared across pets and stages, then each valid hint needs
   s.pool.board=createBoard(2,last)
   s=reload(s)
   assert.equal(login(s),50)
-  assert.ok(adopt(s,'cat'))
+  assert.ok(adopt(s,'rocky'))
   assert.equal(dailyStatus(s).freeHint,false)
   unchanged(s,()=>poolHint(s,s.pool.board),{kind:'poor'})
   unchanged(s,()=>poolHint(s,s.pool.board,true),{kind:'poor'})
@@ -278,7 +278,7 @@ test('wrong matches, unfinished boards, stale frontier references and duplicate 
   unchanged(s,()=>clearPool(s,structuredClone(board)))
   assert.deepEqual(clearPool(s,board),{coins:10,xp:10,yarn:false})
   assert.deepEqual(s.pool,{cleared:1,board:null})
-  assert.equal(s.friends.dog.played,1)
+  assert.equal(s.friends.chase.played,1)
   assert.equal(s.xp,10)
   unchanged(s,()=>clearPool(s,board))
   const frontier=s.pool.board=createBoard(2,last)
@@ -287,7 +287,7 @@ test('wrong matches, unfinished boards, stale frontier references and duplicate 
   const replay=finish(createBoard(1,first))
   assert.deepEqual(clearPool(s,replay),{coins:10,xp:10,yarn:false})
   assert.equal(s.pool.board,frontier)
-  assert.equal(s.friends.dog.played,1)
+  assert.equal(s.friends.chase.played,1)
   assert.equal(s.xp,20)
   assert.equal(s.coins,20)
   unchanged(s,()=>clearPool(s,replay))
@@ -300,15 +300,15 @@ test('thirty first clears respect the XP cap while affection and yarn continue',
   let s=newGame()
   for(let level=1;level<=30;level++){
     s.pool.board=createBoard(level,level%2?first:last)
-    const beforeYarn=s.bag.yarn, beforeLove=s.friends.dog.affection
+    const beforeYarn=s.bag.yarn, beforeLove=s.friends.chase.affection
     const yarn=(beforeLove%10)+3>=10
     const board=finish(s.pool.board)
     assert.deepEqual(clearPool(s,board),{coins:level<=5?10:0,xp:level<=10?10:0,yarn})
     assert.equal(s.bag.yarn,beforeYarn+Number(yarn))
     assert.deepEqual(s.pool,{cleared:level,board:null})
-    assert.equal(s.friends.dog.played,level)
+    assert.equal(s.friends.chase.played,level)
     assert.equal(s.xp,Math.min(100,10*level))
-    assert.equal(s.friends.dog.affection,beforeLove+3)
+    assert.equal(s.friends.chase.affection,beforeLove+3)
     unchanged(s,()=>clearPool(s,board))
     s=reload(s)
   }
@@ -403,15 +403,15 @@ test('three distinct pits complete a round and grant a crafting shell even after
   const s=newGame()
   assert.equal(clamGoal,3)
   s.sand.target=5
-  s.friends.dog.affection=29
+  s.friends.chase.affection=29
   assert.deepEqual(digRound(s,last),{kind:'complete',item:null,shells:1,coins:10,xp:10,yarn:true})
   assert.deepEqual(s.sand,{rounds:1,open:[],finds:[],target:5,taps:0,needed:8})
   assert.ok(ingredients.every(id=>!s.bag[id]))
   assert.equal(s.bag.shell,1)
   assert.equal(s.bag.yarn,2)
-  assert.equal(s.friends.dog.affection,31)
+  assert.equal(s.friends.chase.affection,31)
   assert.equal(s.xp,10)
-  assert.equal(s.friends.dog.played,1)
+  assert.equal(s.friends.chase.played,1)
   assert.deepEqual(digRound(s,first),{kind:'complete',item:'clam',shells:1,coins:10,xp:10,yarn:false})
   assert.deepEqual(s.sand,{rounds:2,open:[],finds:[],target:0,taps:0,needed:5})
   assert.equal(s.bag.clam,3)
@@ -425,15 +425,15 @@ test('three distinct pits complete a round and grant a crafting shell even after
 test('only the active companion gets the seaside play credit',()=>{
   const s=newGame()
   s.coins=45
-  const dog=structuredClone(s.friends.dog)
-  assert.ok(adopt(s,'cat'))
+  const dog=structuredClone(s.friends.chase)
+  assert.ok(adopt(s,'rocky'))
   s.pool.board=createBoard(1,first)
   clearPool(s,finish(s.pool.board))
   digRound(s)
-  assert.deepEqual(s.friends.dog,dog)
+  assert.deepEqual(s.friends.chase,dog)
   assert.equal(s.xp,20)
-  assert.equal(s.friends.cat.played,2)
-  assert.equal(s.friends.cat.affection,30)
+  assert.equal(s.friends.rocky.played,2)
+  assert.equal(s.friends.rocky.affection,30)
 })
 
 test('seaside rewards stay separate from the arithmetic cap before and after it is reached',t=>{

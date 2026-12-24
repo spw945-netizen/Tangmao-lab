@@ -7,7 +7,7 @@ function near(area,dx,dz){
 }
 
 // The bends follow the open paths around the fountain, the east farm fence,
-// the beach palms and the mailbox. Reverse them for a counterclockwise walk.
+// the beach palms, the paper workshop and the mailbox. Reverse them for a counterclockwise walk.
 const circuit=[
   {stops:[[-10.5,-17.2]],via:[]},
   {stops:[[-12.5,-13.35],[-9.2,-16.15]],
@@ -19,7 +19,7 @@ const circuit=[
   {stops:[near('garden',-3,.85),near('garden',2,.5)],
     via:[[10.94,1.52],[8.91,2.44],[8.91,4.53]]},
   {stops:[near('beach',-1.25,1.55),near('beach',-.6,2.4)],
-    via:[[7.74,5.1],[5.61,3.92],[3.6,1.75]]},
+    via:[[7.74,5.1],[3,5.4]]},
   {stops:[near('plaza',-1.35,-.95),near('plaza',2.7,-.5)],
     via:[[-3.7,.07],[-4.6,.12],[-6.2,.65],[-8.54,.48]]},
   {stops:[near('harbor',-.4,-4.1),near('harbor',1.3,-4)],

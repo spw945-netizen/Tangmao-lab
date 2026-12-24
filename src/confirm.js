@@ -1,6 +1,7 @@
 import {islandTime} from './daylight.js'
 import {i,ib,big} from './views.js'
 import {cropLeft,canSkill,names,today} from './game.js'
+import {partners} from './paper.js'
 import {play,say,hush} from './sound.js'
 
 export function confirmation(s,act,k,page){
@@ -30,6 +31,12 @@ export function confirmation(s,act,k,page){
       if(act==='pick'&&plot.end<=Date.now())return [plot.kind,'收获'+names[plot.kind]+' × '+n+'？','要收下这块地的蔬菜吗？','确认收菜']
       if(act==='crop'&&plot.end>Date.now()&&cropLeft(s))
         return [plot.kind,'第 '+(Number(k)+1)+' 块地 · 答对提前 1 小时','要帮这块地答题吗？答对了，就能提前一小时！']
+    }
+    case 'paperUnlock':{
+      const p=partners[k]
+      if(page==='paperShelf'&&p&&!s.paper.unlocked.includes(k)&&s.coins>=p.unlockCost)
+        return ['paper','解锁'+p.name+'？','要花 '+p.unlockCost+' 金币解锁'+p.name+'的图纸吗？','确认解锁']
+      break
     }
   }
 }

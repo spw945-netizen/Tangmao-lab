@@ -39,7 +39,7 @@ test('the stream can be crossed on all five arched bridges, including the pet pa
 })
 
 test('the player and the dog go over the bridge together and step back onto land',()=>{
-  const world=makeFarWorld('kingdom',null,'dog')
+  const world=makeFarWorld('kingdom',null,'chase')
   const saw=new Set()
   let t=0
   const sample={render(scene){
@@ -70,7 +70,7 @@ test('each fairy and the queen can be reached in one continuous walk without a p
   assert.equal(new Set(court.map(f=>f.name)).size,8)
   assert.ok(court[3].line.includes('绿树叶的姐姐'))
   const met=[]
-  const scene=makeFarWorld('kingdom',null,null,'none',{onFairy:i=>met.push(i)})
+  const scene=makeFarWorld('kingdom',null,null,'none',null,{onFairy:i=>met.push(i)})
   const step=clock(scene)
   for(let j=0;j<8;j++){
     assert.ok(scene.visit(j))
@@ -88,7 +88,7 @@ test('each fairy and the queen can be reached in one continuous walk without a p
 test('the kingdom resumes individual stars and the other island keeps all three',()=>{
   for(const [kind,mask,count] of [['kingdom',2,2],['outside',0,3]]){
     const found=[]
-    const scene=makeFarWorld(kind,(n,i)=>found.push([n,i]),'unicorn','cape',{mask})
+    const scene=makeFarWorld(kind,(n,i)=>found.push([n,i]),'unicorn','cape',null,{mask})
     const step=clock(scene)
     step(3)
     assert.ok(scene.pat())

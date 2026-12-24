@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   key as saveKey, newGame, validate, buy, adopt, startCooking, finishCooking, cookSeconds, love, feed, garden, digClam,
-  remainingHarvest, gather, names,
+  remainingHarvest, gather, names, equips,
   question, answer, cropLeft, cropQuestion, answerCrop, toys, gear, cost, animals, recipes, crops,
   meals, ingredients, resources, homeLimit, cans, food, foodFullness, hungry, canGoOut,
   playerRank, xpLimit, xpThresholds, xpLeft, addXp, canSkill, useSkill, skillCost, skills,
@@ -50,8 +50,8 @@ test('the release starts fresh once, then retains progress and the daily login c
   assert.equal(first.reefStars, 0)
   assert.equal(first.mushroom.tickets, 0)
   assert.equal(first.ownsShip, false)
-  assert.deepEqual(first.residents, ['dog'])
-  assert.equal(first.friends.dog.name, '豆豆')
+  assert.deepEqual(first.residents, ['chase'])
+  assert.equal(first.friends.chase.name, '阿奇')
   login(first)
   assert.equal(first.coins, 50)
   const q = question(first)
@@ -65,9 +65,9 @@ test('the release starts fresh once, then retains progress and the daily login c
 
 test('the player starts with a puppy, two ripe crops and an empty plot', () => {
   const s = newGame()
-  assert.equal(s.active, 'dog')
-  assert.deepEqual(Object.keys(s.friends), ['dog'])
-  assert.equal(s.friends.dog.outfit, 'none')
+  assert.equal(s.active, 'chase')
+  assert.deepEqual(Object.keys(s.friends), ['chase'])
+  assert.equal(s.friends.chase.outfit, 'none')
   assert.equal(s.coins, 0)
   assert.deepEqual(reload(s), s)
   assert.ok(garden(s, 0, 'pick'))
@@ -114,8 +114,8 @@ test('player XP follows the child across pets, with a separate 100 point budget 
   assert.equal(s.xp,15)
   assert.equal(s.coins,0)
   assert.equal(playerRank(s).level,2)
-  s.coins=animals.cat.price
-  assert.ok(adopt(s,'cat'))
+  s.coins=animals.rocky.price
+  assert.ok(adopt(s,'rocky'))
   assert.equal(xpLeft(s),85)
   assert.equal(addXp(s,84),84)
   assert.equal(addXp(s,10),1)
@@ -145,39 +145,39 @@ test('player XP follows the child across pets, with a separate 100 point budget 
 
 test('affection is personal, feeding raises fullness and only the player earns XP', () => {
   const s = newGame()
-  assert.equal(s.friends.dog.fullness,80)
-  assert.ok(!Object.hasOwn(s.friends.dog,'xp'))
+  assert.equal(s.friends.chase.fullness,80)
+  assert.ok(!Object.hasOwn(s.friends.chase,'xp'))
   love(s)
   assert.equal(s.xp,0)
   feed(s, 'apple')
-  assert.equal(s.friends.dog.fullness,100)
+  assert.equal(s.friends.chase.fullness,100)
   feed(s, 'corn')
   love(s, 3)
   assert.equal(s.xp,20)
-  assert.equal(s.friends.dog.affection,35)
-  s.coins = animals.cat.price
-  assert.ok(adopt(s, 'cat'))
-  assert.equal(s.friends.cat.fullness,80)
+  assert.equal(s.friends.chase.affection,35)
+  s.coins = animals.rocky.price
+  assert.ok(adopt(s, 'rocky'))
+  assert.equal(s.friends.rocky.fullness,80)
   love(s)
-  assert.equal(s.friends.cat.affection,26)
-  assert.equal(s.friends.dog.affection,35)
+  assert.equal(s.friends.rocky.affection,26)
+  assert.equal(s.friends.chase.affection,35)
   assert.equal(s.xp,20)
   assert.deepEqual(reload(s), s)
 })
 
 test('legacy pet XP and early affection convert once without spending the daily allowance', () => {
   const s = newGame()
-  s.coins = animals.cat.price + animals.bunny.price
-  adopt(s, 'cat')
-  adopt(s, 'bunny')
-  s.friends.dog.affection = 80
-  s.friends.cat.affection = 12
-  s.friends.bunny.affection = 50
+  s.coins = animals.rocky.price + animals.marshall.price
+  adopt(s, 'rocky')
+  adopt(s, 'marshall')
+  s.friends.chase.affection = 80
+  s.friends.rocky.affection = 12
+  s.friends.marshall.affection = 50
   delete s.xp
   delete s.xpDay
   for(const pet of Object.values(s.friends))delete pet.fullness
-  s.friends.bunny.xp=31
-  s.friends.cat.xp=4
+  s.friends.marshall.xp=31
+  s.friends.rocky.xp=4
   const migrated = reload(s)
   assert.equal(migrated.version, 1)
   assert.equal(migrated.xp,90)
@@ -189,18 +189,18 @@ test('legacy pet XP and early affection convert once without spending the daily 
     assert.equal(p.affection,s.friends[id].affection)
   }
   assert.deepEqual(reload(migrated), migrated)
-  s.friends.bunny.xp=4000
+  s.friends.marshall.xp=4000
   assert.equal(reload(s).xp,3000)
   for (const xp of [-1, 2.5, '5', null, NaN, Infinity]) {
     const invalid = structuredClone(migrated)
-    invalid.friends.cat.xp = xp
+    invalid.friends.rocky.xp = xp
     assert.throws(() => validate(invalid))
     assert.throws(()=>validate({...migrated,xp}))
   }
   assert.throws(()=>reload({...migrated,xp:3001}))
   for(const fullness of [101,-1,1.5,'1',null]){
     const invalid=structuredClone(migrated)
-    invalid.friends.dog.fullness=fullness
+    invalid.friends.chase.fullness=fullness
     assert.throws(()=>reload(invalid))
   }
   for(const xpDay of [null,[],{},false,{date:'2028-2-30',count:1},{date:today()},
@@ -211,16 +211,16 @@ test('legacy pet XP and early affection convert once without spending the daily 
 })
 
 test('the hunger warning, going out and using a skill have distinct thresholds',()=>{
-  const s=newGame(),p=s.friends.dog
+  const s=newGame(),p=s.friends.chase
   for(const fullness of [0,1,9,10,11,19,20,21,39,40,41,80,100]){
     p.fullness=fullness
     assert.equal(hungry(p),fullness<40)
     assert.equal(canGoOut(p),fullness>=10)
-    assert.equal(canSkill(s,'dog'),fullness>=20)
-    assert.equal(reload(s).friends.dog.fullness,fullness)
+    assert.equal(canSkill(s,'chase'),fullness>=20)
+    assert.equal(reload(s).friends.chase.fullness,fullness)
   }
   p.fullness=29
-  assert.ok(useSkill(s,'dog'))
+  assert.ok(useSkill(s,'chase'))
   assert.ok(hungry(p))
   assert.equal(canGoOut(p),false)
   assert.ok(feed(s,'corn'))
@@ -232,18 +232,18 @@ test('the hunger warning, going out and using a skill have distinct thresholds',
 
 test('old saves initialize missing fullness only and preserve hungry partners across switches',()=>{
   const old=newGame()
-  old.coins=animals.cat.price
-  assert.ok(adopt(old,'cat'))
-  delete old.friends.dog.fullness
-  old.friends.cat.fullness=0
+  old.coins=animals.rocky.price
+  assert.ok(adopt(old,'rocky'))
+  delete old.friends.chase.fullness
+  old.friends.rocky.fullness=0
   const s=reload(old)
-  assert.equal(s.friends.dog.fullness,80)
-  assert.ok(hungry(s.friends.cat))
-  assert.equal(canGoOut(s.friends.cat),false)
-  assert.ok(adopt(s,'dog'))
-  assert.ok(canGoOut(s.friends.dog))
-  assert.equal(hungry(s.friends.dog),false)
-  assert.equal(reload(s).friends.cat.fullness,0)
+  assert.equal(s.friends.chase.fullness,80)
+  assert.ok(hungry(s.friends.rocky))
+  assert.equal(canGoOut(s.friends.rocky),false)
+  assert.ok(adopt(s,'chase'))
+  assert.ok(canGoOut(s.friends.chase))
+  assert.equal(hungry(s.friends.chase),false)
+  assert.equal(reload(s).friends.rocky.fullness,0)
 })
 
 test('each food restores its own value, caps at 100 and can still be shared when full',()=>{
@@ -251,13 +251,13 @@ test('each food restores its own value, caps at 100 and can still be shared when
   assert.deepEqual(foodFullness,{
     carrot:15,berry:15,corn:15,fish:25,apple:20,cookie:20,
     salad:35,soup:40,rice:45,cake:45,noodles:55,royal:70,bento:75,
-    dogCan:60,catCan:60,bunnyCan:60,foxCan:60,parrotCan:60,penguinCan:60,unicornCan:60,
+    chaseCan:60,rockyCan:60,marshallCan:60,rubbleCan:60,skyeCan:60,zumaCan:60,unicornCan:60,
     clownfishMeal:35,blueTangMeal:38,pufferMeal:40,butterflyfishMeal:45,squidMeal:48,
     seahorseMeal:50,lobsterMeal:60,dungenessMeal:65,mantaMeal:75,kingCrabMeal:85
   })
   for(const item of food){
 
-    const id=cans.includes(item)?item.slice(0,-3):'dog'
+    const id=cans.includes(item)?item.slice(0,-3):'chase'
     const s=withCompanion(id),xp=s.xp
     const p=s.friends[id]
     s.bag[item]=3
@@ -283,7 +283,7 @@ test('all seven companions spend only their own fullness and can recharge with f
   for(const [id,{title,help,icon}] of Object.entries(skills)){
     assert.ok(title&&help&&icon)
     const s=withCompanion(id),xp=s.xp
-    const other=id==='dog'?'cat':'dog'
+    const other=id==='chase'?'rocky':'chase'
     assert.equal(canSkill(s,other),false)
     rejected(s,()=>useSkill(s,other))
     for(const remaining of [60,40,20,0]){
@@ -306,18 +306,18 @@ test('all seven companions spend only their own fullness and can recharge with f
   }
 })
 
-test('the bunny waters all dry plots once without restarting timers or watering empty plots', () => {
+test('marshall waters all dry plots once without restarting timers or watering empty plots', () => {
   const s = newGame()
   const now = Date.now()
   s.plots = [null, null, null]
   for (const [i, crop] of crops.entries()) assert.ok(garden(s, i, crop, now))
   assert.ok(garden(s, 1, 'water', now - 5000))
   rejected(s, () => waterAll(s, now), 0)
-  s.coins=animals.bunny.price
-  assert.ok(adopt(s,'bunny'))
+  s.coins=animals.marshall.price
+  assert.ok(adopt(s,'marshall'))
   rejected(s,()=>waterAll(s,NaN),0)
   assert.equal(waterAll(s, now), 2)
-  assert.equal(s.friends.bunny.fullness,60)
+  assert.equal(s.friends.marshall.fullness,60)
   assert.deepEqual(s.plots.map(p => p.end), [now + 2*hour, now + 2*hour - 5000, now + 2*hour])
   rejected(s, () => waterAll(s, now + 1000), 0)
   assert.ok(garden(s, 0, 'pick', now + 2*hour))
@@ -333,8 +333,8 @@ function finishPit(s, roll=0) {
 
 test('a round gives one shell and does not automatically spend the puppy’s treasure skill', () => {
   const s = newGame()
-  assert.equal(skills.dog.title,'寻宝')
-  assert.ok(skills.dog.help.includes('贝壳'))
+  assert.equal(skills.chase.title,'寻宝')
+  assert.ok(skills.chase.help.includes('贝壳'))
   finishPit(s)
   finishPit(s)
   assert.equal(s.bag.shell, undefined)
@@ -348,15 +348,15 @@ test('a round gives one shell and does not automatically spend the puppy’s tre
   assert.equal(s.bag.shell, 2)
   assert.equal(s.bag.clam, 6)
   assert.equal(s.xp,20)
-  assert.equal(s.friends.dog.fullness,80)
+  assert.equal(s.friends.chase.fullness,80)
   assert.equal(s.coins, 20)
   assert.deepEqual(reload(s), s)
 })
 
 test('changing pets never changes catches or automatic shell rewards', () => {
   const s = newGame()
-  s.coins=animals.cat.price
-  for (const pet of ['cat','dog']) {
+  s.coins=animals.rocky.price
+  for (const pet of ['rocky','chase']) {
     assert.ok(adopt(s,pet))
     assert.equal(finishPit(s,.98).kind,'miss')
     assert.equal(finishPit(s,.8055).item,'octopus')
@@ -364,23 +364,23 @@ test('changing pets never changes catches or automatic shell rewards', () => {
     assert.equal(result.shells,1)
     assert.equal(result.item,null)
     assert.equal(result.xp,10)
-    assert.equal(canSkill(s,'dog'),pet==='dog')
+    assert.equal(canSkill(s,'chase'),pet==='chase')
   }
   assert.equal(s.bag.octopus,2)
   assert.equal(s.bag.shell,2)
   assert.equal(s.xp,20)
 })
 
-test('the cat excludes one wrong answer including zero without affecting first try credit', () => {
+test('rocky excludes one wrong answer including zero without affecting first try credit', () => {
   const s = newGame()
   const q = Object.assign(question(s),{a:2,b:1,op:'-',answer:1,options:[0,1,2]})
   assert.equal(q.hint, null)
   rejected(s, () => hint(s, q), null)
   assert.equal(q.hint, null)
-  s.coins=animals.cat.price
-  assert.ok(adopt(s,'cat'))
+  s.coins=animals.rocky.price
+  assert.ok(adopt(s,'rocky'))
   assert.equal(hint(s, q), 0)
-  assert.equal(s.friends.cat.fullness,60)
+  assert.equal(s.friends.rocky.fullness,60)
   const before = structuredClone(s)
   assert.equal(q.hint, 0)
   assert.equal(hint(s, q), null)
@@ -394,8 +394,8 @@ test('the cat excludes one wrong answer including zero without affecting first t
 
 test('hints work once on each new question and never select a tried answer or a completed problem', () => {
   const s = newGame()
-  s.coins=animals.cat.price
-  assert.ok(adopt(s,'cat'))
+  s.coins=animals.rocky.price
+  assert.ok(adopt(s,'rocky'))
   const q = question(s)
   const [first, second] = q.options.filter(n => n !== q.answer)
   assert.equal(answer(s, q, first), false)
@@ -412,50 +412,50 @@ test('hints work once on each new question and never select a tried answer or a 
   assert.ok(next.options.includes(hidden))
   assert.notEqual(hidden, next.answer)
   assert.equal(hint(s, next), null)
-  assert.equal(s.friends.cat.fullness,40)
+  assert.equal(s.friends.rocky.fullness,40)
   const tried=question(s)
   for(const n of tried.options)if(n!==tried.answer)assert.equal(answer(s,tried,n),false)
   rejected(s,()=>hint(s,tried),null)
 })
 
-test('the cat helps a growing plot and ignores stale or no longer useful questions',()=>{
+test('rocky helps a growing plot and ignores stale or no longer useful questions',()=>{
   const s=growingGarden()
-  s.coins=animals.cat.price
-  assert.ok(adopt(s,'cat'))
+  s.coins=animals.rocky.price
+  assert.ok(adopt(s,'rocky'))
   const old=cropQuestion(s,0),q=cropQuestion(s,1)
   rejected(s,()=>hint(s,old),null)
   const n=hint(s,q)
   assert.ok(q.options.includes(n)&&n!==q.answer)
-  assert.equal(s.friends.cat.fullness,60)
+  assert.equal(s.friends.rocky.fullness,60)
   assert.equal(answerCrop(s,q,n),null)
   assert.ok(answerCrop(s,q,q.answer))
   const ripe=cropQuestion(s,0)
   s.plots[0].end=1
   rejected(s,()=>hint(s,ripe),null)
   const fresh=question(s)
-  s.friends.cat.fullness=19
+  s.friends.rocky.fullness=19
   rejected(s,()=>hint(s,fresh),null)
 })
 
-test('fox harvest is optional, costs fullness only on ripe plots and adds one item', () => {
+test('rubble harvest is optional, costs fullness only on ripe plots and adds one item', () => {
   const s = newGame()
   rejected(s,()=>garden(s,0,'harvest'))
-  s.coins = animals.fox.price
-  assert.ok(adopt(s, 'fox'))
+  s.coins = animals.rubble.price
+  assert.ok(adopt(s, 'rubble'))
   assert.ok(garden(s, 0, 'pick'))
   assert.equal(s.bag.carrot, 2)
-  assert.equal(s.friends.fox.fullness,80)
+  assert.equal(s.friends.rubble.fullness,80)
   rejected(s,()=>garden(s,0,'harvest'))
   assert.ok(garden(s,2,'corn'))
   rejected(s,()=>garden(s,2,'harvest'))
   assert.ok(garden(s,2,'water'))
   rejected(s,()=>garden(s,2,'harvest'))
-  s.friends.fox.fullness=19
+  s.friends.rubble.fullness=19
   rejected(s,()=>garden(s,1,'harvest'))
-  s.friends.fox.fullness=20
+  s.friends.rubble.fullness=20
   rejected(s,()=>garden(s,1,'harvest',Infinity))
   assert.ok(garden(s,1,'harvest'))
-  assert.equal(s.friends.fox.fullness,0)
+  assert.equal(s.friends.rubble.fullness,0)
   assert.equal(s.bag.berry, 3)
   assert.equal(s.harvests, 2)
   assert.deepEqual(reload(s), s)
@@ -463,26 +463,26 @@ test('fox harvest is optional, costs fullness only on ripe plots and adds one it
 
 test('the shop stacks consumables, allows exact change and rejects unaffordable or unknown goods', () => {
   const s = newGame()
-  s.coins = 2 * cost.dogCan
+  s.coins = 2 * cost.chaseCan
   for (const item of ['leaf', 'flower', 'unknown', 'constructor', 'ball', 'fish', 'apple', 'berry']) {
     rejected(s, () => buy(s, item))
   }
-  assert.ok(buy(s, 'dogCan'))
-  assert.ok(buy(s, 'dogCan'))
-  assert.equal(s.bag.dogCan, 2)
+  assert.ok(buy(s, 'chaseCan'))
+  assert.ok(buy(s, 'chaseCan'))
+  assert.equal(s.bag.chaseCan, 2)
   assert.equal(s.coins, 0)
-  rejected(s, () => buy(s, 'dogCan'))
+  rejected(s, () => buy(s, 'chaseCan'))
 })
 
 test('the shop only sells toys, outfits and one type of canned food per companion', () => {
   assert.deepEqual(cans, Object.keys(animals).map(id => id + 'Can'))
-  assert.deepEqual(Object.keys(cost).sort(), [...toys, ...gear, ...cans].sort())
+  assert.deepEqual(Object.keys(cost).sort(), [...toys, ...gear, ...cans, ...Object.keys(equips)].sort())
   for (const id of Object.keys(animals)) {
     const can = id + 'Can', s = withCompanion(id,cost[can])
     assert.ok(buy(s, can))
     assert.equal(s.coins, 0)
-    if (id === 'dog') s.coins = animals.cat.price
-    assert.ok(adopt(s, id === 'dog' ? 'cat' : 'dog'))
+    if (id === 'chase') s.coins = animals.rocky.price
+    assert.ok(adopt(s, id === 'chase' ? 'rocky' : 'chase'))
     rejected(s, () => feed(s, can), null)
     assert.ok(adopt(s, id))
     assert.deepEqual(feed(s, can), {amount:4,prize:false})
@@ -504,8 +504,8 @@ test('every toy and outfit can be purchased only once, and outfits cannot be cra
     assert.equal(s.bag[item], 1)
     rejected(s, () => buy(s, item))
     if (gear.includes(item)) {
-      s.friends.dog.outfit = item
-      assert.equal(reload(s).friends.dog.outfit, item)
+      s.friends.chase.outfit = item
+      assert.equal(reload(s).friends.chase.outfit, item)
     }
   }
 })
@@ -543,14 +543,14 @@ test('entering the island grants 50 coins once per local day, independent of the
   assert.equal(s.coins, 0)
   assert.equal(login(s), 50)
   assert.equal(dailyStatus(s).total, 50)
-  assert.ok(buy(s, 'dogCan'))
+  assert.ok(buy(s, 'chaseCan'))
   s = reload(s)
   rejected(s, () => login(s), 0)
-  assert.equal(s.coins, 50-cost.dogCan)
+  assert.equal(s.coins, 50-cost.chaseCan)
   now += 1000
   assert.equal(login(s), 50)
   rejected(s, () => login(s), 0)
-  assert.equal(s.coins, 100-cost.dogCan)
+  assert.equal(s.coins, 100-cost.chaseCan)
   assert.deepEqual(s.daily, {...freshDay(),login:50})
   assert.equal(s.today, '2028-1-31')
 })
@@ -595,8 +595,8 @@ test('changing difficulty and switching pets never starts another reward allowan
     s.level = level
     assert.ok(solve(s).rewarded)
   }
-  s.coins = animals.cat.price
-  assert.ok(adopt(s,'cat'))
+  s.coins = animals.rocky.price
+  assert.ok(adopt(s,'rocky'))
   const restored = reload(s)
   for (const level of levels) {
     restored.level = level
@@ -801,9 +801,9 @@ test('adoption charges once and each pet remembers its name, food, clothing and 
   rejected(s, () => adopt(s, 'unknown'))
   s.coins = cost.scarf
   assert.ok(buy(s, 'scarf'))
-  s.friends.dog.outfit = 'scarf'
-  s.friends.dog.name = '黑豆'
-  for (const id of ['cat','bunny','fox','parrot','penguin']) {
+  s.friends.chase.outfit = 'scarf'
+  s.friends.chase.name = '黑豆'
+  for (const id of ['rocky','marshall','rubble','skye','zuma']) {
     const {price, fav} = animals[id]
     s.coins = price - 1
     rejected(s, () => adopt(s, id))
@@ -814,53 +814,53 @@ test('adoption charges once and each pet remembers its name, food, clothing and 
     assert.equal(s.friends[id].outfit, 'none')
     s.bag[fav] = 1
     assert.deepEqual(feed(s, fav), {amount: 4, prize: false})
-    assert.ok(adopt(s, 'dog'))
+    assert.ok(adopt(s, 'chase'))
     assert.ok(adopt(s, id))
     assert.equal(s.friends[id].fed, 1)
     assert.equal(s.friends[id].affection, 29)
     assert.equal(s.coins, 0)
   }
-  assert.ok(adopt(s, 'dog'))
-  assert.equal(s.friends.dog.name, '黑豆')
-  assert.equal(s.friends.dog.affection, 25)
-  assert.equal(s.friends.dog.outfit, 'scarf')
+  assert.ok(adopt(s, 'chase'))
+  assert.equal(s.friends.chase.name, '黑豆')
+  assert.equal(s.friends.chase.affection, 25)
+  assert.equal(s.friends.chase.outfit, 'scarf')
   assert.deepEqual(reload(s), s)
 })
 
 test('a sixth friend swaps places with the active resident and can swap back for free', () => {
   let s = newGame()
   assert.equal(homeLimit, 5)
-  assert.deepEqual(s.residents, ['dog'])
-  const firstFive = ['dog', 'cat', 'bunny', 'fox', 'parrot']
+  assert.deepEqual(s.residents, ['chase'])
+  const firstFive = ['chase', 'rocky', 'marshall', 'rubble', 'skye']
   for (const id of firstFive.slice(1)) {
     s.coins = animals[id].price
     assert.ok(adopt(s, id))
     assert.deepEqual(s.residents, Object.keys(s.friends))
   }
-  assert.ok(adopt(s, 'fox'))
+  assert.ok(adopt(s, 'rubble'))
   assert.deepEqual(s.residents, firstFive)
-  s.friends.fox.name = '小枫'
+  s.friends.rubble.name = '小枫'
   s.coins = cost.cape
   assert.ok(buy(s, 'cape'))
-  s.friends.fox.outfit = 'cape'
+  s.friends.rubble.outfit = 'cape'
   love(s, 11)
-  const fox = structuredClone(s.friends.fox)
-  rejected(s, () => adopt(s, 'penguin'))
-  s.coins = animals.penguin.price
-  assert.ok(adopt(s, 'penguin'))
-  assert.equal(s.active, 'penguin')
+  const fox = structuredClone(s.friends.rubble)
+  rejected(s, () => adopt(s, 'zuma'))
+  s.coins = animals.zuma.price
+  assert.ok(adopt(s, 'zuma'))
+  assert.equal(s.active, 'zuma')
   assert.equal(s.coins, 0)
-  const swapped = ['dog', 'cat', 'bunny', 'penguin', 'parrot']
+  const swapped = ['chase', 'rocky', 'marshall', 'zuma', 'skye']
   assert.deepEqual(s.residents, swapped)
   assert.equal(Object.keys(s.friends).length, 6)
-  assert.deepEqual(s.friends.fox, fox)
+  assert.deepEqual(s.friends.rubble, fox)
   assert.ok(feed(s, 'apple'))
   const friends = structuredClone(s.friends)
   s = reload(s)
-  assert.ok(adopt(s, 'fox'))
-  assert.equal(s.active, 'fox')
+  assert.ok(adopt(s, 'rubble'))
+  assert.equal(s.active, 'rubble')
   assert.deepEqual(s.residents, firstFive)
-  assert.ok(adopt(s, 'penguin'))
+  assert.ok(adopt(s, 'zuma'))
   assert.deepEqual(s.residents, swapped)
   assert.deepEqual(s.friends, friends)
   assert.equal(s.coins, 0)
@@ -870,7 +870,7 @@ test('a sixth friend swaps places with the active resident and can swap back for
 test('older saves keep every friend and reserve a home slot for the active pet', () => {
   const s = newGame()
   s.coins = 500
-  for (const id of ['cat', 'bunny', 'fox', 'parrot', 'penguin']) {
+  for (const id of ['rocky', 'marshall', 'rubble', 'skye', 'zuma']) {
     assert.ok(adopt(s, id))
     love(s, 3)
     const old = structuredClone(s)
@@ -887,11 +887,11 @@ test('older saves keep every friend and reserve a home slot for the active pet',
 test('invalid home rosters are rejected on import', () => {
   const s = newGame()
   s.coins = 500
-  assert.ok(adopt(s, 'cat'))
-  for (const residents of [null, 'cat', {}, [], ['cat'], ['cat','cat'], ['cat','fox'], ['cat','constructor']]) {
+  assert.ok(adopt(s, 'rocky'))
+  for (const residents of [null, 'rocky', {}, [], ['rocky'], ['rocky','rocky'], ['rocky','rubble'], ['rocky','constructor']]) {
     assert.throws(() => reload({...s, residents}))
   }
-  for (const id of ['bunny', 'fox', 'parrot', 'penguin']) assert.ok(adopt(s, id))
+  for (const id of ['marshall', 'rubble', 'skye', 'zuma']) assert.ok(adopt(s, id))
   const all = Object.keys(s.friends)
   assert.throws(() => reload({...s, residents: all}))
   assert.throws(() => reload({...s, residents: all.filter(id => id !== s.active)}))
@@ -904,11 +904,11 @@ test('feeding consumes one food and affection awards yarn when crossing a multip
   assert.equal(s.bag.corn, 0)
   rejected(s, () => feed(s, 'corn'), null)
   assert.deepEqual(feed(s, 'apple'), {amount: 2, prize: true})
-  assert.equal(s.friends.dog.fed, 2)
+  assert.equal(s.friends.chase.fed, 2)
   assert.equal(s.bag.yarn, 2)
   assert.equal(love(s), false)
   assert.equal(love(s, 3), false)
-  assert.equal(s.friends.dog.affection, 35)
+  assert.equal(s.friends.chase.affection, 35)
   assert.equal(s.bag.yarn, 2)
 })
 
@@ -944,8 +944,8 @@ test('every dish uses ingredients on start, finishes once and adds four affectio
   t.mock.method(Date,'now',()=>now)
   for (const [item, materials] of Object.entries(recipes)) {
     let s = newGame()
-    s.coins = animals.cat.price
-    assert.ok(adopt(s, 'cat'))
+    s.coins = animals.rocky.price
+    assert.ok(adopt(s, 'rocky'))
     rejected(s, () => startCooking(s, 'unknown'))
     rejected(s, () => startCooking(s, item))
     const pets = structuredClone(s.friends)
@@ -979,8 +979,8 @@ test('every dish uses ingredients on start, finishes once and adds four affectio
     assert.deepEqual(feed(s, item), {amount: 4, prize: true})
     assert.equal(s.bag[item], 0)
     rejected(s, () => feed(s, item), null)
-    assert.deepEqual(s.friends.dog, pets.dog)
-    assert.deepEqual(s.friends.cat, {...pets.cat, fullness:100, affection:33, fed:2, moodUntil:now+7*24*hour})
+    assert.deepEqual(s.friends.chase, pets.chase)
+    assert.deepEqual(s.friends.rocky, {...pets.rocky, fullness:100, affection:33, fed:2, moodUntil:now+7*24*hour})
     assert.equal(s.xp,20)
     assert.deepEqual(reload(s), s)
   }
@@ -1018,7 +1018,7 @@ test('old inventories survive cooking migration and invalid pot saves or clocks 
   for(const clock of [null,NaN,Infinity,-1,now+.1,String(now)]) rejected(s,()=>startCooking(s,'salad',clock))
   assert.ok(startCooking(s,'salad',now))
   for(const clock of [null,NaN,Infinity,now+10000.5]) rejected(s,()=>finishCooking(s,clock),'')
-  for(const cooking of [false,{},[],{...s.cooking,id:'dogCan'},{...s.cooking,id:['salad']},
+  for(const cooking of [false,{},[],{...s.cooking,id:'chaseCan'},{...s.cooking,id:['salad']},
     {id:'salad',start:now+1,end:now+10001},{...s.cooking,start:-1},{...s.cooking,start:String(now)},
     {id:'salad',start:now},{...s.cooking,end:now-50},{...s.cooking,end:now+10001}]){
     assert.throws(()=>reload({...s,cooking}))
@@ -1228,21 +1228,21 @@ test('old map history and inventory survive the switch to daily apples and wood'
 test('apple and wood each have three daily pickups shared by all pets, with no level bonus', () => {
   let s = newGame()
   s.xp=3000
-  s.coins = animals.cat.price
+  s.coins = animals.rocky.price
   const before = structuredClone(s)
   for (const id of ['apple','wood']) {
     for (let i=0; i<3; i++) {
       assert.equal(remainingHarvest(s,id),3-i)
       assert.equal(gather(s,id),1)
       assert.equal(s.bag[id],(before.bag[id]||0)+i+1)
-      assert.ok(adopt(s,i===0?'cat':'dog'))
+      assert.ok(adopt(s,i===0?'rocky':'chase'))
       s = reload(s)
     }
     assert.equal(remainingHarvest(s,id),0)
     rejected(s,()=>gather(s,id),0)
   }
   assert.deepEqual(s.harvestToday,{date:today(),apple:3,wood:3})
-  assert.deepEqual(s.friends.dog,before.friends.dog)
+  assert.deepEqual(s.friends.chase,before.friends.chase)
   assert.deepEqual(s.daily,before.daily)
   assert.equal(s.harvests,before.harvests)
   for (const id of ['leaf','shell','yarn','constructor',null,['apple']]) {
@@ -1294,11 +1294,11 @@ test('corrupt or incompatible saves are rejected before restoring', () => {
     s => { s.plots[0].end = Date.now() + 3*hour },
     s => { s.bag.shell = -2 },
     s => { s.bag.unknown = 1 },
-    s => { s.active = 'cat' },
-    s => { delete s.friends.dog },
-    s => { s.friends.dog.outfit = 'cape' },
-    s => { s.friends.dog.name = '<b>' },
-    s => { s.friends.dog.affection = -1 },
+    s => { s.active = 'rocky' },
+    s => { delete s.friends.chase },
+    s => { s.friends.chase.outfit = 'cape' },
+    s => { s.friends.chase.name = '<b>' },
+    s => { s.friends.chase.affection = -1 },
     s => { s.taken = ['wood', 'wood'] },
     s => { s.taken = ['fish'] },
     s => { s.recent = [{a: 1, b: 2, op: '*', answer: 2, ok: true}] }

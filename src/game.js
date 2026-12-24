@@ -4,18 +4,43 @@ import {mushroomLevels} from './mushroom.js'
 import {freshDive,validDive,seaMenu} from './diving.js'
 import {validBoard,validLegacyBoard,linkLevels,isCleared,findPair} from './link.js'
 import {createStarBank,validateStarBank} from './starBank.js'
+import {newPaperState,normalizePaper} from './paper.js'
+import {newBrawlState,normalizeBrawl} from './brawl.js'
 
 // Keep the release slot stable across updates. Trial saves stay in their original slot.
 export const key='paw-island.community.v1'
 export const homeLimit=5
 export const animals={
-  dog:{species:'黑色小狗',name:'豆豆',price:0,fav:'corn',voice:'bark',heartY:1.76},
-  cat:{species:'小橘猫',name:'橘子',price:45,fav:'fish',voice:'meow',heartY:2},
-  bunny:{species:'小白兔',name:'糯米',price:75,fav:'carrot',voice:'jump',heartY:2.38},
-  fox:{species:'小狐狸',name:'枫糖',price:110,fav:'berry',voice:'fox',heartY:2},
-  parrot:{species:'小鹦鹉',name:'啾啾',price:60,fav:'apple',voice:'parrot',heartY:1.92},
-  penguin:{species:'小企鹅',name:'团团',price:90,fav:'fish',voice:'penguin',heartY:1.82},
+  chase:{species:'德国牧羊犬',name:'阿奇',price:0,fav:'corn',voice:'bark',heartY:1.76},
+  rocky:{species:'混种犬',name:'灰灰',price:45,fav:'fish',voice:'barkRocky',heartY:2},
+  marshall:{species:'斑点狗',name:'毛毛',price:75,fav:'carrot',voice:'barkMarshall',heartY:2.38},
+  rubble:{species:'英国斗牛犬',name:'小砾',price:110,fav:'berry',voice:'barkRubble',heartY:2},
+  skye:{species:'可卡颇犬',name:'天天',price:60,fav:'apple',voice:'barkSkye',heartY:1.92},
+  zuma:{species:'拉布拉多犬',name:'路马',price:90,fav:'fish',voice:'barkZuma',heartY:1.82},
   unicorn:{species:'彩虹独角兽',name:'彩虹',fav:'apple',voice:'flutter',heartY:2.37}
+}
+// Three gear slots per pup. Every pup has one exclusive accessory per slot;
+// owned gear lives in the bag, wearing it is saved on the pup's equip record.
+export const equipSlots={hat:'帽子',pack:'背包',badge:'徽章'}
+export const equips={
+  hatChase:{slot:'hat',pet:'chase',name:'警长帽',price:240},
+  hatRocky:{slot:'hat',pet:'rocky',name:'回收安全帽',price:240},
+  hatMarshall:{slot:'hat',pet:'marshall',name:'消防头盔',price:240},
+  hatRubble:{slot:'hat',pet:'rubble',name:'工程安全帽',price:240},
+  hatSkye:{slot:'hat',pet:'skye',name:'飞行护目帽',price:240},
+  hatZuma:{slot:'hat',pet:'zuma',name:'水上头盔',price:240},
+  packChase:{slot:'pack',pet:'chase',name:'警用背包',price:330},
+  packRocky:{slot:'pack',pet:'rocky',name:'回收背包',price:330},
+  packMarshall:{slot:'pack',pet:'marshall',name:'消防水枪包',price:330},
+  packRubble:{slot:'pack',pet:'rubble',name:'工程背包',price:330},
+  packSkye:{slot:'pack',pet:'skye',name:'飞行翅膀包',price:330},
+  packZuma:{slot:'pack',pet:'zuma',name:'潜水背包',price:330},
+  badgeChase:{slot:'badge',pet:'chase',name:'警犬徽章',price:160},
+  badgeRocky:{slot:'badge',pet:'rocky',name:'回收徽章',price:160},
+  badgeMarshall:{slot:'badge',pet:'marshall',name:'消防徽章',price:160},
+  badgeRubble:{slot:'badge',pet:'rubble',name:'工程徽章',price:160},
+  badgeSkye:{slot:'badge',pet:'skye',name:'飞行徽章',price:160},
+  badgeZuma:{slot:'badge',pet:'zuma',name:'水上徽章',price:160}
 }
 // One draw per completed pit. Integer weights keep even the rarest catch exact.
 const shoreWeights={clam:600,crab:80,moonShell:80,razor:40,kingRazor:5,octopus:1}
@@ -27,11 +52,13 @@ export const names={
   salad:'果蔬沙拉',soup:'蛤蜊玉米汤',rice:'螃蟹饭团',cake:'月亮小饼',noodles:'蛏子面',royal:'蛏王盛宴',bento:'章鱼便当',
   clam:'蛤蜊',crab:'小螃蟹',moonShell:'月亮贝',razor:'蛏子',kingRazor:'蛏王',octopus:'小章鱼',
   carrot:'胡萝卜',berry:'草莓',corn:'玉米',fish:'小鱼',apple:'苹果',cookie:'饼干',yarn:'毛线',leaf:'叶子',wood:'木头',shell:'贝壳',
-  ball:'皮球',duck:'小黄鸭',frisbee:'飞盘',scarf:'红领巾',bow:'蝴蝶结',bee:'蜜蜂装',flower:'小花冠',cape:'星星斗篷',none:'不穿'}
+  ball:'皮球',duck:'小黄鸭',frisbee:'飞盘',scarf:'红领巾',bow:'蝴蝶结',bee:'蜜蜂装',flower:'小花冠',cape:'星星斗篷',none:'不穿',
+  paper:'卡纸',sticker:'贴纸'}
+for(const [id,e] of Object.entries(equips))names[id]=e.name
 export const crops=['carrot','berry','corn']
 export const snacks=[...crops,'fish','apple','cookie']
 export const cans=Object.keys(animals).map(id=>id+'Can')
-for(const [index,label] of ['小狗','小猫','兔兔','狐狸','鹦鹉','企鹅','独角兽'].entries())names[cans[index]]=label+'罐头'
+for(const [index,label] of ['德国牧羊犬','混种犬','斑点狗','英国斗牛犬','可卡颇犬','拉布拉多犬','独角兽'].entries())names[cans[index]]=label+'罐头'
 export const recipes={
   salad:{berry:1,carrot:1},soup:{clam:1,corn:1},rice:{crab:1,carrot:1},
   cake:{moonShell:1,berry:1},noodles:{razor:1,corn:1},royal:{kingRazor:1,carrot:1,corn:1},bento:{octopus:1,berry:1,corn:1}
@@ -70,9 +97,10 @@ export function canGoOut(p,now=Date.now()){return p.fullness>=10&&moodValue(p,no
 export const gear=['scarf','bow','bee','flower','cape']
 export const resources=['leaf','wood','shell','yarn']
 export const cost={
-  dogCan:10,catCan:10,bunnyCan:10,foxCan:12,parrotCan:12,penguinCan:12,unicornCan:12,
+  chaseCan:10,rockyCan:10,marshallCan:10,rubbleCan:12,skyeCan:12,zumaCan:12,unicornCan:12,
   ball:260,duck:280,frisbee:300,scarf:950,flower:975,bow:1000,cape:1025,bee:1050
 }
+for(const [id,e] of Object.entries(equips))cost[id]=e.price
 export const levels={plus:'10 以内加法','10':'10 以内加减','20':'20 以内加减','50':'50 以内加减','100':'100 以内加减'}
 export const rewardLimits=[5,10,15]
 export const poolHintPrice=50
@@ -117,12 +145,12 @@ export function addXp(s,n){
 }
 export const skillCost=20
 export const skills={
-  dog:{icon:'shell',title:'寻宝',help:'挖完三个沙坑，再找 1 枚贝壳'},
-  cat:{icon:'math',title:'小老师',help:'划掉 1 个错误答案'},
-  bunny:{icon:'water',title:'浇水',help:'一次给所有干地浇水'},
-  fox:{icon:'garden',title:'丰收',help:'这块地多收 1 个'},
-  parrot:{icon:'parrot',title:'加时',help:'采蘑菇多 5 秒，每局 1 次'},
-  penguin:{icon:'penguin',title:'找一对',help:'消消乐多 1 次提示，每关 1 次'},
+  chase:{icon:'shell',title:'寻宝',help:'挖完三个沙坑，再找 1 枚贝壳'},
+  rocky:{icon:'math',title:'小老师',help:'划掉 1 个错误答案'},
+  marshall:{icon:'water',title:'浇水',help:'一次给所有干地浇水'},
+  rubble:{icon:'garden',title:'丰收',help:'这块地多收 1 个'},
+  skye:{icon:'parrot',title:'加时',help:'采蘑菇多 5 秒，每局 1 次'},
+  zuma:{icon:'penguin',title:'找一对',help:'消消乐多 1 次提示，每关 1 次'},
   unicorn:{icon:'diamond',title:'宝石召唤',help:'每天 1 次，50% 机会召唤一颗宝石'}
 }
 export function canSkill(s,id,now=Date.now()){
@@ -133,7 +161,7 @@ export function useSkill(s,id,now=Date.now()){
   s.friends[id].fullness-=skillCost
   return true
 }
-function member(id){return {name:animals[id].name,affection:25,fullness:80,moodUntil:Date.now()+fullMoodTime,outfit:'none',fed:0,played:0}}
+function member(id){return {name:animals[id].name,affection:25,fullness:80,moodUntil:Date.now()+fullMoodTime,outfit:'none',equip:{hat:'',pack:'',badge:''},fed:0,played:0}}
 export function newGame(){
   return {
     profile:null,version:1,rangeVersion:2,morningAt:0,ownsShip:false,reefStars:0,sound:true,music:true,level:'50',coins:0,
@@ -141,13 +169,15 @@ export function newGame(){
     limit:defaultLimit,daily:newDay(),cropDay:{date:today(),count:0},fishingDay:{date:today(),count:0},
     mushroomDay:{date:today(),count:0},harvestToday:newHarvest(),blessing:{date:'',surprise:''},
     pool:{cleared:0,board:null},sand:newSand(),mushroom:newMushroomProgress(),kingdom:newKingdom(),
-    active:'dog',residents:['dog'],friends:{dog:member('dog')},
+    active:'chase',residents:['chase'],friends:{chase:member('chase')},
     plots:[{kind:'carrot',end:1},{kind:'berry',end:1},null],
     bag:{corn:1,apple:1,yarn:1},cooking:null,diving:freshDive(),
     total:0,first:0,harvests:0,rounds:0,today:'',taken:[],recent:[],
     last:null,
     // 星光时间银行属于孩子数据，随主存档导出/导入；设备本地的兑换/截止/PIN 不在其中。
-    starBank:createStarBank({date:today()})
+    starBank:createStarBank({date:today()}),
+    paper:newPaperState(),
+    brawl:newBrawlState()
   }
 }
 
@@ -190,6 +220,19 @@ function validDaily(daily,total){
     int(daily.math,dailyCoins)&&(daily.count?daily.math>=daily.count:daily.math===0)
 }
 export function validate(state){
+  // Starter-friend ids were renamed to the rescue-pup squad; migrate old saves.
+  if(state&&typeof state==='object'&&state.friends&&typeof state.friends==='object'){
+    const renames={dog:'chase',cat:'rocky',bunny:'marshall',fox:'rubble',parrot:'skye',penguin:'zuma'}
+    for(const [old,id] of Object.entries(renames)){
+      const pet=state.friends[old]
+      if(!pet)continue
+      state.friends[id]=pet;delete state.friends[old]
+      if(state.active===old)state.active=id
+      if(Array.isArray(state.residents))state.residents=state.residents.map(k=>k===old?id:k)
+      if(state.bag&&state.bag[old+'Can']){state.bag[id+'Can']=(state.bag[id+'Can']||0)+state.bag[old+'Can'];delete state.bag[old+'Can']}
+      if(!pet.equip||typeof pet.equip!=='object'||Array.isArray(pet.equip))pet.equip={hat:'',pack:'',badge:''}
+    }
+  }
   const has=(dict,k)=>typeof k==='string'&&Object.hasOwn(dict,k)
   const expression=q=>int(q?.a,100)&&int(q?.b,100)&&['+','-'].includes(q.op)&&int(q.op==='+'?q.a+q.b:q.a-q.b,100)
   if(!state||state.version!==1||!has(levels,state.level)||!has(animals,state.active)||
@@ -201,13 +244,16 @@ export function validate(state){
     !state.plots.every(p=>p===null||(crops.includes(p.kind)&&int(p.end,Date.now()+growthTime)))||
     !state.bag||Array.isArray(state.bag)||typeof state.bag!=='object'||
     !Object.entries(state.bag).every(([k,v])=>has(names,k)&&int(v))||
-    !state.friends?.dog||!state.friends[state.active]||
+    !state.friends?.chase||!state.friends[state.active]||
     !Object.entries(state.friends).every(([id,p])=>has(animals,id)&&typeof p?.name==='string'&&
       /^[\p{L}\p{N}· ]{1,6}$/u.test(p.name)&&int(p.affection)&&int(p.fed)&&int(p.played)&&
       (!Object.hasOwn(p,'xp')||int(p.xp))&&
       (!Object.hasOwn(p,'fullness')||int(p.fullness,100))&&
       (!Object.hasOwn(p,'moodUntil')||int(p.moodUntil,Number.MAX_SAFE_INTEGER))&&
-      (p.outfit==='none'||(gear.includes(p.outfit)&&state.bag[p.outfit])))||
+      (p.outfit==='none'||(gear.includes(p.outfit)&&state.bag[p.outfit]))&&
+      (!Object.hasOwn(p,'equip')||(p.equip&&typeof p.equip==='object'&&!Array.isArray(p.equip)&&
+        Object.keys(equipSlots).every(slot=>p.equip[slot]===''||
+          (has(equips,p.equip[slot])&&equips[p.equip[slot]].slot===slot&&equips[p.equip[slot]].pet===id&&state.bag[p.equip[slot]])))))||
     !Array.isArray(state.taken)||state.taken.length>2||new Set(state.taken).size!==state.taken.length||
     !state.taken.every(k=>['leaf','wood','shell'].includes(k))||
     state.first>state.total||(state.last!==null&&!expression(state.last))||
@@ -338,6 +384,8 @@ export function validate(state){
   else validateStarBank(state.starBank)
   // Imported progress never controls family settings or the local clock.
   state.profile=normalizeProfile(state.profile)
+  state.paper=normalizePaper(state.paper)
+  state.brawl=normalizeBrawl(state.brawl)
   const fields=newGame()
   for(const k of Object.keys(state))if(!Object.hasOwn(fields,k))delete state[k]
   return state
@@ -447,10 +495,10 @@ export function poolHint(s,board,confirmed=false){
   return {kind:'hint',pair,coins}
 }
 export function penguinHint(s,board){
-  if(!canSkill(s,'penguin')||!validBoard(board)||board.settled||board.penguinUsed||
+  if(!canSkill(s,'zuma')||!validBoard(board)||board.settled||board.penguinUsed||
     board.level>s.pool.cleared+1||board.level>s.pool.cleared&&s.pool.board&&board!==s.pool.board)return null
   const pair=findPair(board)
-  if(!pair||!useSkill(s,'penguin'))return null
+  if(!pair||!useSkill(s,'zuma'))return null
   board.penguinUsed=true
   return {kind:'hint',pair,coins:0}
 }
@@ -511,8 +559,20 @@ export function digClam(s,id,rng=Math.random){
 export function give(s,item,n=1){s.bag[item]=(s.bag[item]||0)+n}
 export function buy(s,item){
   if(!Object.hasOwn(cost,item)||s.coins<cost[item])return false
-  if((toys.includes(item)||gear.includes(item))&&s.bag[item])return false
+  if((toys.includes(item)||gear.includes(item)||Object.hasOwn(equips,item))&&s.bag[item])return false
   s.coins-=cost[item];give(s,item)
+  return true
+}
+// Wearing gear never consumes it: the bag keeps the piece, the pup remembers
+// what is on each slot. Only the current companion can be dressed, and only
+// with its own gear. An empty item takes the slot off.
+export function equip(s,slot,item=''){ 
+  const p=s.friends[s.active]
+  if(!p||!p.equip||!Object.hasOwn(equipSlots,slot)||!Object.hasOwn(p.equip,slot))return false
+  if(item===''||item==null){p.equip[slot]='';return true}
+  const e=equips[item]
+  if(!e||e.slot!==slot||e.pet!==s.active||!(s.bag[item]>0))return false
+  p.equip[slot]=item
   return true
 }
 export function adopt(s,id){
@@ -576,7 +636,7 @@ export function garden(s,i,what,now=Date.now()){
   if(!p&&crops.includes(what))s.plots[i]={kind:what,end:0}
   else if(p&&!p.end&&what==='water')p.end=now+growthTime
   else if(p?.end&&p.end<=now&&(what==='pick'||what==='harvest')){
-    if(what==='harvest'&&!useSkill(s,'fox'))return false
+    if(what==='harvest'&&!useSkill(s,'rubble'))return false
     give(s,p.kind,what==='harvest'?3:2)
     s.harvests++
     s.plots[i]=null
@@ -584,7 +644,7 @@ export function garden(s,i,what,now=Date.now()){
   return true
 }
 export function waterAll(s,now=Date.now()){
-  if(!int(now,Number.MAX_SAFE_INTEGER-growthTime)||!s.plots.some(p=>p?.end===0)||!useSkill(s,'bunny'))return 0
+  if(!int(now,Number.MAX_SAFE_INTEGER-growthTime)||!s.plots.some(p=>p?.end===0)||!useSkill(s,'marshall'))return 0
   let count=0
   for(const [i,p] of s.plots.entries()){
     if(p?.end===0&&garden(s,i,'water',now))count++
@@ -653,7 +713,7 @@ export function hint(s,q){
     !Array.isArray(q.options)||!Array.isArray(q.tried)||!q.options.includes(q.answer)||
     q.plot!==undefined&&!activeCrop(s,q,Date.now()))return null
   const wrong=q.options.find(n=>n!==q.answer&&!q.tried.includes(n))
-  if(wrong==null||!useSkill(s,'cat'))return null
+  if(wrong==null||!useSkill(s,'rocky'))return null
   q.hint=wrong
   return wrong
 }

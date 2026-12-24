@@ -45,12 +45,12 @@ test('travel, growth, rewards and shopping have plain text prompts',()=>{
 
 test('the adoption page shows each species, reads coin prices and directs unicorn exchanges to the queen',()=>{
   const s=newGame(), list=makePanel(s,'friends').html
-  assert.deepEqual(Object.keys(animals),['dog','cat','bunny','fox','parrot','penguin','unicorn'])
+  assert.deepEqual(Object.keys(animals),['chase','rocky','marshall','rubble','skye','zuma','unicorn'])
   for(const [id,v] of Object.entries(animals)){
     assert.ok(list.includes('i-'+id),id+' portrait')
     assert.ok(list.includes(v.species),id+' species')
     assert.ok(Number.isFinite(v.heartY))
-    if(id==='dog')continue
+    if(id==='chase')continue
     const visit=makePanel(s,'adopt',id)
 
     assert.ok(visit.html.includes(names[v.fav]))
@@ -70,21 +70,21 @@ test('the adoption page shows each species, reads coin prices and directs unicor
 test('existing fox keeps its custom name, progress and clothes when birds join',()=>{
   const s=newGame()
   s.coins=400
-  adopt(s,'fox')
+  adopt(s,'rubble')
   s.bag.flower=1
   s.xp=29
-  Object.assign(s.friends.fox,{name:'火苗',outfit:'flower',fullness:40,affection:54,played:4})
-  const old=structuredClone(s.friends.fox)
-  assert.ok(adopt(s,'parrot'))
-  assert.ok(adopt(s,'penguin'))
+  Object.assign(s.friends.rubble,{name:'火苗',outfit:'flower',fullness:40,affection:54,played:4})
+  const old=structuredClone(s.friends.rubble)
+  assert.ok(adopt(s,'skye'))
+  assert.ok(adopt(s,'zuma'))
   assert.equal(s.coins,140)
   const loaded=validate(JSON.parse(JSON.stringify(s)))
-  assert.ok(adopt(loaded,'fox'))
-  assert.deepEqual(loaded.friends.fox,old)
+  assert.ok(adopt(loaded,'rubble'))
+  assert.deepEqual(loaded.friends.rubble,old)
   assert.equal(loaded.coins,140)
   assert.equal(loaded.xp,29)
-  assert.equal(loaded.friends.parrot.fullness,80)
-  assert.equal(loaded.friends.penguin.fullness,80)
+  assert.equal(loaded.friends.skye.fullness,80)
+  assert.equal(loaded.friends.zuma.fullness,80)
   assert.ok(Object.values(loaded.friends).every(p=>!Object.hasOwn(p,'xp')))
   assert.equal(loaded.daily.count,0)
 })
@@ -184,9 +184,9 @@ test('both visiting companions can be called back by name',()=>{
   const {read,html}=makePanel(s,'friends')
   checkSpeech(read)
   assert.equal(html.match(/叫回家<\/span>/g)?.length,2)
-  assert.ok(html.includes('choose:parrot'))
-  assert.ok(html.includes('choose:penguin'))
-  assert.ok(html.includes('叫啾啾或团团回家'))
+  assert.ok(html.includes('choose:skye'))
+  assert.ok(html.includes('choose:zuma'))
+  assert.ok(html.includes('叫天天或路马回家'))
 })
 
 test('care tabs show mood and fullness while play starts directly on the pet',()=>{
@@ -197,11 +197,11 @@ test('care tabs show mood and fullness while play starts directly on the pet',()
   assert.ok(care.includes('pets:food')&&care.includes('pets:dress'))
   assert.ok(!care.includes('pets:play')&&!care.includes('data-act="play:'))
   assert.ok(!hud(s).includes('hunger-tag'))
-  s.friends.dog.moodUntil=0
+  s.friends.chase.moodUntil=0
   assert.ok(hud(s).includes('想陪玩'))
   assert.ok(makePanel(s,'friends').html.includes('想陪玩'))
   assert.ok(makePanel(s,'skills').html.includes('i-sad'))
-  s.friends.dog.fullness=9
+  s.friends.chase.fullness=9
   assert.ok(hud(s).includes('饿了')&&hud(s).includes('想陪玩'))
   assert.ok(makePanel(s,'friends').html.includes('太饿了'))
   const toy=makePanel(s,'offer','frisbee').html

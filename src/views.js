@@ -5,12 +5,12 @@ import {seaLife,seaMenu,seaDish,rarity} from './diving.js'
 import {diveLine} from './diveLines.js'
 import {icon} from './icons.js'
 import {unicornCost} from './game.js'
-import {animals,names,treasureValues,crops,cropLeft,snacks,cans,meals,toys,gear,ingredients,resources,cost,shipPrice,recipes,cookSeconds,levels,today,playerRank,xpLimit,xpThresholds,skillCost,foodFullness,foodMood,toyXp,toyMood,moodValue,hungry,canGoOut,canSkill,skills,dailyStatus,fishingLeft,rewardLimits} from './game.js'
+import {animals,names,treasureValues,crops,cropLeft,snacks,cans,meals,toys,gear,equips,equipSlots,ingredients,resources,cost,shipPrice,recipes,cookSeconds,levels,today,playerRank,xpLimit,xpThresholds,skillCost,foodFullness,foodMood,toyXp,toyMood,moodValue,hungry,canGoOut,canSkill,skills,dailyStatus,fishingLeft,rewardLimits} from './game.js'
 import {readQuestion} from './math.js'
 
 export const i=icon
-export function button(act,content,cls='',label='',disabled=false){
-  return '<button type="button" data-act="'+act+'" class="'+cls+'"'+(label?' aria-label="'+label+'"':'')+(disabled?' disabled':'')+'>'+content+'</button>'
+export function button(act,content,cls='',label='',disabled=false,attrs=''){
+  return '<button type="button" data-act="'+act+'" class="'+cls+'"'+(label?' aria-label="'+label+'"':'')+(disabled?' disabled':'')+(attrs?' '+attrs:'')+'>'+content+'</button>'
 }
 export const ib=(act,id,label,cls='')=>button(act,i(id),'circle '+cls,label)
 export const big=(act,id,title,cls='')=>button(act,(id?i(id):'')+'<span>'+title+'</span>','big '+cls)
@@ -61,7 +61,7 @@ function milestones(s){
   return head+'<div class="skills">'+list.join('')+'</div><div class="details">今天的经验 '+s.xpDay.count+' / '+xpLimit+'<br>答题 +5　喂食 +10　小游戏 +10　玩具 +5～10</div>'+row(big('skills','paw','伙伴本领','small gold'))
 }
 function petHint(s,q){
-  if(!s||q.done||q.hint!=null||q.tried.length||!canSkill(s,'cat'))return ''
+  if(!s||q.done||q.hint!=null||q.tried.length||!canSkill(s,'rocky'))return ''
   return button('hint',i(s.active)+'帮帮我 '+i('satiety')+'−20','pet-help',pet(s).name+'，帮我去掉一个错答案')
 }
 export function growthTime(end,now=Date.now()){
@@ -171,17 +171,34 @@ export function makePanel(s,page,sub,q,which){
     wallet=!crop
   }else if(page==='pets'){
     title=p.name+'的家';emblem='house';cls='den'
-    const homeTabs=[['food','corn','喂食'],['dress','bow','换装']]
+    const homeTabs=[['food','corn','喂食'],['dress','bow','换装'],['gear','bag','装备']]
     const fav=animals[a].fav
     const namebar=button('rename',p.name+' ✎','namebtn','改名字')
     const level='<div class="bond">'+i('heart')+'<b>'+p.affection+'</b></div>'
     const preview='<div class="room"><div id="model"></div><div class="room-top">'+namebar+level+'</div><div class="room-bottom">'+ib('love','heart','摸一摸','love-btn')+big('friends','paw','换伙伴','gold')+'</div></div>'
     let list='',footer=''
-    if(sub!=='dress'){
+    if(sub!=='dress'&&sub!=='gear'){
       const have=[a+'Can',...meals,fav,...snacks.filter(k=>k!==fav)].filter(k=>owned(s,k))
       list=have.map(k=>card('feed:'+k,k,names[k],'×'+bag(k)+' <em>'+i('satiety')+'+'+foodFullness[k]+'</em>','pet-serving',k===fav?i('heart'):'')).join('')
-      footer='<div class="food-tip">'+i('mood')+'喂食加 '+foodMood+' 心情，双击伙伴选玩具</div>'+row(big('kitchen','kitchen','做饭','small')+big('shop:food','shop','买吃的','small gold'))
+      footer='<div class="food-tip">'+i('mood')+'喂食加 '+foodMood+' 心情，双击 伙伴选玩具</div>'+row(big('kitchen','kitchen','做饭','small')+big('shop:food','shop','买吃的','small gold'))
       read=have.some(k=>meals.includes(k))?'饭做好啦！点一点，喂给伙伴吧！':p.name+'最爱吃'+names[fav]+'。点食物，喂给它吧。'
+    }else if(sub==='gear'){
+      const wear=p.equip||{},cards=[]
+      for(const [slot,label] of Object.entries(equipSlots)){
+        const item=Object.keys(equips).find(k=>equips[k].slot===slot&&equips[k].pet===a)
+        const on=wear[slot]||''
+        const off=slot==='pack'?'不背背包':slot==='badge'?'不戴徽章':'不戴帽子'
+        cards.push(card('equip:'+slot+':none','none',off,'',on?'':'selected',on?'':i('check')))
+        if(item){
+          const have=owned(s,item),worn=on===item
+          cards.push(card(have?'equip:'+slot+':'+item:'shop:equip',item,names[item],
+            worn?'穿戴中':have?'点一下穿上':coins(cost[item]),
+            (worn?'selected ':'')+(have?'':'locked'),worn?i('check'):have?'':i('lock')))
+        }
+      }
+      list=cards.join('')
+      footer=row(big('shop:equip','shop','买装备','small gold'))
+      read=p.name+'有专属的帽子、背包和徽章。点已拥有的装备，就能给它戴上。'
     }else{
       list=['none',...gear.filter(k=>owned(s,k))].map(k=>card('wear:'+k,k,names[k],'',k===p.outfit?'selected':'',k===p.outfit?i('check'):'')).join('')
       footer=row(big('shop:dress','shop','买衣服','small gold'))
@@ -238,7 +255,7 @@ export function makePanel(s,page,sub,q,which){
   }else if(page==='garden'){
     title='大菜园'
     const left=cropLeft(s), now=Date.now(), growing=s.plots.some(plot=>plot?.end>now)
-    const watering=canSkill(s,'bunny')&&s.plots.some(plot=>plot?.end===0)
+    const watering=canSkill(s,'marshall')&&s.plots.some(plot=>plot?.end===0)
     const helper=watering?button('waterAll',i(a)+'一起浇水'+i('satiety')+'−20','pet-help water-all',p.name+'，给所有种子浇水'):''
     read=watering?'点一下伙伴，它会帮你给所有种子浇水哦。':'点蔬菜收获。选一块空地，种下种子，再给它浇水。'
     if(growing&&!watering)read=left?gardenTip:noCropQuiz
@@ -250,7 +267,7 @@ export function makePanel(s,page,sub,q,which){
         return card('crop:'+j,plot.kind,names[plot.kind]+time,left?i('book')+'答题 −1小时':'生长中','bed growing')
       }
       const harvest=card('pick:'+j,plot.kind,names[plot.kind],'收获 ×2','bed ready',i('star'))
-      return canSkill(s,'fox')?'<div class="fox-crop">'+harvest+button('harvest:'+j,i('fox')+'收 3 个'+i('satiety')+'−20','fox-bonus')+'</div>':harvest
+      return canSkill(s,'rubble')?'<div class="fox-crop">'+harvest+button('harvest:'+j,i('fox')+'收 3 个'+i('satiety')+'−20','fox-bonus')+'</div>':harvest
     }).join(''),3,'farm')+'<div class="harvest-stock">'+inventory(crops)+helper+'</div>'+row(big('home','house','回家喂食')+'<div class="progress crop-count">'+i('book')+'菜园题 · 今天还剩 '+left+' / 5</div>')
   }else if(page==='seed'){
     title='种什么？';back='garden';emblem='seed'
@@ -258,21 +275,22 @@ export function makePanel(s,page,sub,q,which){
     body=grid(crops.map(k=>card('plant:'+k,k,names[k],'种下')).join(''),3,'farm')
   }else if(page==='shop'){
     title='宠物商店';emblem='robot';wallet=true;cls='catalog'
-    body=category('shop',[['food',a+'Can','罐头'],['play','ball','玩具'],['dress','bee','宠物服饰']])
-    const list={food:cans,play:toys,dress:gear.slice().sort((a,b)=>cost[a]-cost[b])}[sub]
-    read='欢迎光临！看看罐头、玩具和宠物服饰吧！'
-    body+='<div class="stock-list">'+list.map(k=>{
-      const can=cans.includes(k),got=!can&&bag(k)
-      const pets=can?[k.slice(0,-3)]:Object.keys(animals)
+    body=category('shop',[['food',a+'Can','罐头'],['play','ball','玩具'],['dress','bee','宠物服饰'],['equip','bag','队员装备']])
+    const list={food:cans,play:toys,dress:gear.slice().sort((a,b)=>cost[a]-cost[b]),equip:Object.keys(equips)}[sub]
+    read='欢迎光临！看看罐头、玩具、宠物服饰和队员装备吧！'
+    body+='<div class="stock-list">'+(list||[]).map(k=>{
+      const can=cans.includes(k),item=equips[k],got=!can&&bag(k)
+      const pets=can?[k.slice(0,-3)]:item?[item.pet]:Object.keys(animals)
       const fit=pets.map(id=>i(id)).join('')
       const count=can&&bag(k)?'<small>×'+bag(k)+'</small>':''
       const price=got?done('已有'):coins(cost[k])
-      const label=names[k]+'，'+(can?animals[pets[0]].species:'所有伙伴')+'，'+(got?'已拥有':cost[k]+'金币')
+      const kind=can?animals[pets[0]].species:item?animals[item.pet].name+'专属'+equipSlots[item.slot]:'所有伙伴'
+      const label=names[k]+'，'+kind+'，'+(got?'已拥有':cost[k]+'金币')
       return button('offer:'+k,i(k)+'<b>'+names[k]+count+'</b><span class="fits">'+fit+'</span>'+price,
         'stock-line'+(got?' owned':'')+(can&&pets[0]===a?' favorite-can':''),label,!!got)
     }).join('')+'</div>'
   }else if(page==='offer'){
-    title=names[sub];emblem='robot';back='shop:'+(cans.includes(sub)?'food':toys.includes(sub)?'play':'dress');cls='narrow dish confirm-buy'
+    title=names[sub];emblem='robot';back='shop:'+(cans.includes(sub)?'food':Object.hasOwn(equips,sub)?'equip':toys.includes(sub)?'play':'dress');cls='narrow dish confirm-buy'
     read='要花'+cost[sub]+'个金币，买'+names[sub]+'吗？'
     const effect=toys.includes(sub)?i('mood')+'心情 +'+toyMood[sub]+'　'+i('star')+nameOf(s)+'经验 +'+toyXp[sub]:
       cans.includes(sub)?i('satiety')+'饱食 +'+foodFullness[sub]+'　'+i('mood')+'心情 +'+foodMood:''
@@ -388,7 +406,7 @@ export function makePanel(s,page,sub,q,which){
   }else if(page==='guide'){
     title='怎么玩';emblem='map';back='settings'
     const tips=[['math','点宝箱答题，每天前 '+s.limit+' 题有奖'],['garden','浇水后 2 小时成熟，点一块地答题，答对提前 1 小时，每天 5 题'],['home','点小屋门回家，喂食、换装'],['home','点一下摸摸伙伴，连点两下挑玩具','ball'],['home','饱食低于 40 会饿，低于 10 留在家','satiety'],['home','心情 7 天慢慢降到 0。心情为 0 会在家休息。喂食或陪玩就能恢复','mood'],['home','夜里点床，睡一觉就天亮啦','moon'],['shop','点店门进店，找机器人买东西'],['go:woods','点森林里的绿门，去树屋图书馆'],['go:woods','摇一摇橙色树，每天能捡 3 根木头','wood'],['go:garden','菜园旁的大苹果，每天能摘 3 个'],['kitchen','收菜、挖海鲜，进小屋做饭']]
-    tips.push(['go:woods','森林每天采蘑菇 2 轮，过 6 关得 1 张券，攒 10 张白天找绿树叶换邀请函','elf'],['go:cove','找美人鱼，去海底解谜','mermaid'],['fishing','点鱼竿钓鱼，每天 5 次'],['go:shipyard','船坞找海盗爷爷，看看海盗船','ship'],['go:pool','泳池消消乐 30 关，每天免费提示 1 次'],['go:beach','找冒泡的小沙坑，挖 5～8 下'],['go:fountain','点女神像祈福，有机会跟星光蝶寻宝'])
+    tips.push(['go:woods','森林每天采蘑菇 2 轮，过 6 关得 1 张券，攒 10 张白天找绿树叶换邀请函','elf'],['go:cove','找美人鱼，去海底解谜','mermaid'],['fishing','点鱼竿钓鱼，每天 5 次'],['go:shipyard','船坞找海盗爷爷，看看海盗船','ship'],['go:pool','泳池消消乐 30 关，每天免费提示 1 次'],['go:beach','找冒泡的小沙坑，挖 5～8 下'],['go:fountain','点女神像祈福，有机会跟星光蝶寻宝'],['go:paper','点纸艺工坊的门，先折一下再答对题目，折好的伙伴会跟着你散步','paper'],['go:paper','摘果、钓鱼、探险都可能找到卡纸和贴纸，也能用金币补买','sticker'],['brawlDex','在野外散步时小概率遇到野生小动物，走近点它头上的 PK。它抬爪子的时候赶紧答对，就能抢先出手；答错或来不及就被它打一下。赢了有金币、经验和材料，输了不丢东西','paw'])
     tips.push(['go:beach','白天找戴夫，听英语得氧气瓶。潜水一次 5 分钟，最多带回 5 只，可以卖掉或给伙伴做饭。','goggles'])
     read='点门才能进屋哦。点宝箱答题，点地图去探险吧！'
     body='<div class="guide">'+tips.map(([k,t,ico])=>button(k,i(ico||({fishing:'fish','go:woods':'book','go:garden':'apple','go:pool':'duck','go:beach':'shovel','go:fountain':'fountain'}[k]||k))+t)).join('')+'</div>'

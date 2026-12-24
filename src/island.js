@@ -3,6 +3,7 @@ import {trees,mathChest} from './journey.js'
 import {ground,shore,floorAt} from './terrain.js'
 import {group,ball,cyl,box,stick,TAU,batch,randomSequence} from './shapes.js'
 import {cottage,shop} from './buildings.js'
+import {paperCottage,paperSite} from './paperHouse.js'
 
 const flowers=[0xffecf1,0xff708c,0xffbc20,0xfffbda,0xfca0f1,0xfee548]
 const wood=0xb36839, pale=0xfbeeaf
@@ -100,13 +101,15 @@ export function island(scene) {
   }
 
   // Architectural center, a grassy lane and a string of hand-sewn pennants.
-  const house=cottage(),store=shop()
-  root.add(house,store)
+  const house=cottage(),store=shop(),paper=paperCottage()
+  root.add(house,store,paper)
   house.position.set(-4.56,0,-3.08);house.rotation.y=.19
   store.position.set(4.73,0,-3.03);store.rotation.y=-.18
+  paper.position.set(paperSite.x,0,paperSite.z);paper.rotation.y=paperSite.angle
   for(const [x,z] of [[-4.56,-3.08],[4.73,-3.03]]){
     shade(x,z,3.9,3.2,'#584115ac');shade(x,z+.4,3.2,2.25,'#55361aa6')
   }
+  shade(paperSite.x,paperSite.z,3.7,3.05,'#584115ac');shade(paperSite.x,paperSite.z+.42,3.1,2.2,'#55361aa6')
   for(let d of [-1,1]){
     cyl(root,wood,.32+1.95*d,1.27,-4.84,.073,.101,2.54,9)
     ball(root,0xffb52f,.32+1.95*d,2.57,-4.84,.12)

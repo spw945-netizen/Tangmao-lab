@@ -23,7 +23,9 @@ export function floatingControls(s){
     button('door:store','<span>'+i('shop')+'点门</span>','front-door','宠物商店的门')+
     button('door:library','<span>'+i('book')+'图书馆</span>','front-door green-door','树屋图书馆的门')+
     button('door:bank','<span>'+i('bank')+'星光时间银行</span>','front-door','星光时间银行的门')+
-    '<button type="button" data-act="elf" class="roaming-elf" aria-label="和绿树叶打招呼" hidden><span>绿树叶</span></button>'+plants+
+    button('door:paper','<span>'+i('paper')+'纸艺工坊</span>','front-door','纸艺工坊的门')+
+    '<button type="button" data-act="elf" class="roaming-elf" aria-label="和绿树叶打招呼" hidden><span>绿树叶</span></button>'+
+    '<button type="button" data-act="wildPk" class="roaming-wild" aria-label="和野生小动物 PK" hidden><span>PK</span></button>'+plants+
     '<div class="region-actions"></div>'
 }
 const hereButton=(act,icon,title)=>button(act,i(icon)+title,'district')
@@ -36,6 +38,7 @@ function nearby(area,s,night){
   if(!night&&area==='cove')items=hereButton('mermaid','mermaid','海底世界')
   if(area==='beach')items=hereButton('dig','shovel','挖蛤蜊')+hereButton('basket','basket','食材篮')+(night?'':hereButton('dave','goggles','潜水员戴夫'))
   if(area==='bank')items=hereButton('door:bank','bank','进入星光时间银行')
+  if(area==='paper')items=hereButton('door:paper','paper','进入纸艺工坊')
   if(area==='mist')items=playerRank(s).level>=30?hereButton('mist','islands','岛外世界'):hereButton('mist','lock','雾桥')
   return items
 }
@@ -74,19 +77,20 @@ export function alignLand(host,pos,s,walking,night=false){
 // rotated storefronts; the bank entry is the -15° front wall, so its door
 // rect is projected along the same yaw (width shrinks by cos(15°) on screen).
 const doors=[[-4.56,-3.08,.19,1.16,1.39,1.44,1.90],[4.73,-3.03,-.18,1.21,1.436,1.58,1.99],
-  [-12.4,-20.25,.092,1.17,1.74,1.69,1.86],[starBankDoor.x,starBankDoor.z,starBankDoor.yaw,starBankDoor.y,starBankDoor.depth,starBankDoor.w,starBankDoor.h]]
+  [-12.4,-20.25,.092,1.17,1.74,1.69,1.86],[starBankDoor.x,starBankDoor.z,starBankDoor.yaw,starBankDoor.y,starBankDoor.depth,starBankDoor.w,starBankDoor.h],
+  [13.5,0,-.14,1.04,1.19,1.21,2.02]]
 export function alignDoors(nodes,project,destination){
   const scale=project(1,0,0)[0]-project(0,0,0)[0]
   for(const [j,[x,z,angle,y,depth,w,h]] of doors.entries()){
     const [cx,cy]=project(x+depth*Math.sin(angle),y,z+depth*Math.cos(angle))
     const el=nodes[j+2]
-    el.classList.toggle('beckon',destination===['home','store','library','bank'][j])
+    el.classList.toggle('beckon',destination===['home','store','library','bank','paper'][j])
     el.style.cssText='left:'+cx+'px;top:'+cy+'px;width:'+(scale*w*Math.cos(angle))+'px;height:'+(scale*h*.82)+'px'
   }
 }
 // Keep moving characters and tree controls on their actual models as the
 // camera follows the girl. The name and remaining quantity are touchable too.
-export function alignNeighbors(land,project,pos,elf){
+export function alignNeighbors(land,project,pos,elf,wild){
   const scale=project(1,0,0)[0]-project(0,0,0)[0]
   function place(el,x,y,z,w,h){
     const [cx,cy]=project(x,y,z)
@@ -95,6 +99,15 @@ export function alignNeighbors(land,project,pos,elf){
   const person=land.querySelector('.roaming-elf')
   person.hidden=!elf
   if(elf)place(person,elf.x,elf.y+.99,elf.z,1.52,1.94)
+  const cue=land.querySelector('.roaming-wild')
+  if(cue){
+    cue.hidden=!wild
+    if(wild){
+      // Sit the PK bubble 27px above the critter top so it never covers the art.
+      const [cx,cy]=project(wild.x,wild.top??1.2,wild.z)
+      cue.style.cssText='left:'+cx+'px;top:'+(cy-27)+'px'
+    }
+  }
   for(const [id,{tree:[x,z],w,y,h}] of Object.entries(treeSites)){
     const el=land.querySelector('.gather-tree.'+id)
     el.hidden=Math.hypot(x-pos.x,z-pos.z)>10

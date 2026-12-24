@@ -78,7 +78,7 @@ test('changing pets or reloading cannot repeat a prayer or collect a pending but
   s.bag.diamond = 1
   assert.deepEqual(pray(s,rolls(.5,0,last,last)),{coins:0,food:'octopus',surprise:'diamond'})
   assert.equal(s.bag.diamond,1)
-  assert.ok(adopt(s,'cat'))
+  assert.ok(adopt(s,'rocky'))
   s = reload(s)
   const pending = structuredClone(s)
   assert.equal(pray(s,rolls()),null)

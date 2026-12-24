@@ -168,8 +168,8 @@ test('the pirate ship needs 100000 coins and a second purchase step, then remain
   assert.equal(buyShip(saved),false)
   assert.equal(saved.coins,shipPrice)
   const ready=makePanel(saved,'captain').html
-  assert.ok(has(ready,'sail')&&!has(ready,'orderShip')&&ready.includes('带上豆豆'))
-  saved.friends.dog.moodUntil=0
+  assert.ok(has(ready,'sail')&&!has(ready,'orderShip')&&ready.includes('带上阿奇'))
+  saved.friends.chase.moodUntil=0
   assert.ok(makePanel(saved,'captain').html.includes('小岛主去出海'))
 })
 
@@ -185,7 +185,7 @@ test('home offers feeding and dress-up while toys are reached through the reside
   for(const item of toys)s.bag[item]=1
   for(const night of [true,false]){
     const room=homeView(s,night)
-    assert.ok(has(room,'rest')&&has(room,'care:dog')&&has(room,'pets:food'))
+    assert.ok(has(room,'rest')&&has(room,'care:chase')&&has(room,'pets:food'))
     assert.equal(text(room).includes('睡觉'),night)
     assert.ok(!has(room,'pets:play')&&!room.includes('data-act="play:'))
   }
@@ -202,8 +202,8 @@ test('home offers feeding and dress-up while toys are reached through the reside
 test('the home, feeding and skill panels use the same thresholds as each pet action',()=>{
   const s=newGame()
   s.coins=500
-  adopt(s,'cat')
-  const p=s.friends.cat,q=question(s)
+  adopt(s,'rocky')
+  const p=s.friends.rocky,q=question(s)
   for(const value of [9,10,19,20,39,40]){
     p.fullness=value
     assert.equal(hud(s).includes('饿了'),value<40)
@@ -215,11 +215,11 @@ test('the home, feeding and skill panels use the same thresholds as each pet act
   assert.equal(has(makePanel(s,'math','',q).html,'hint'),false)
   assert.equal(has(fishing(q,s).html,'hint'),false)
   assert.ok(makePanel(s,'skills').html.includes('心情为 0'))
-  s.bag.catCan=1
+  s.bag.rockyCan=1
   const care=makePanel(s,'pets','food').html
-  assert.ok(care.includes('饱食度40，心情0')&&has(care,'feed:catCan'))
+  assert.ok(care.includes('饱食度40，心情0')&&has(care,'feed:rockyCan'))
   assert.ok(text(care).includes('喂食加 '+foodMood+' 心情'))
-  feed(s,'catCan')
+  feed(s,'rockyCan')
   assert.ok(makePanel(s,'pets','food').html.includes('饱食度100，心情5'))
   assert.ok(has(makePanel(s,'math','',q).html,'hint'))
   assert.ok(!hud(s).includes('hunger-tag'))
@@ -242,14 +242,14 @@ test('each shop confirmation previews exactly the effects of its can or toy',()=
 test('double-tap toy cards belong to the tapped resident and show only owned toys and available XP',()=>{
   const s=newGame()
   s.coins=200
-  adopt(s,'cat')
-  s.friends.dog.moodUntil=0
-  const empty=toyBox(s,'dog')
-  assert.ok(has(empty.html,'buyToys')&&!has(toyBox(s,'dog',false).html,'buyToys'))
+  adopt(s,'rocky')
+  s.friends.chase.moodUntil=0
+  const empty=toyBox(s,'chase')
+  assert.ok(has(empty.html,'buyToys')&&!has(toyBox(s,'chase',false).html,'buyToys'))
   Object.assign(s.bag,{ball:1,duck:0,frisbee:1})
   addXp(s,97)
-  const box=toyBox(s,'dog')
-  assert.ok(box.html.includes('陪豆豆玩')&&box.html.includes('i-sad'))
+  const box=toyBox(s,'chase')
+  assert.ok(box.html.includes('陪阿奇玩')&&box.html.includes('i-sad'))
   assert.ok(has(box.html,'play:ball')&&has(box.html,'play:frisbee')&&!has(box.html,'play:duck'))
   assert.equal(text(box.html).match(/经验 \+3/g)?.length,2)
   const [icon,title,speech]=confirmation(s,'play','ball','home')
@@ -257,6 +257,6 @@ test('double-tap toy cards belong to the tapped resident and show only owned toy
   assert.ok(title.includes('皮球'))
   for(const line of [empty.read,box.read,speech,sadLine,touchLine])assert.ok(lines(line).length,line)
   addXp(s,3)
-  const capped=toyBox(s,'dog').html
+  const capped=toyBox(s,'chase').html
   assert.ok(has(capped,'play:ball')&&capped.includes('经验已满'))
 })

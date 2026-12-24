@@ -26,11 +26,11 @@ test('mood runs on elapsed milliseconds for exactly seven days, including multip
   ]){
     now=start+elapsed
     s=reload(s)
-    const p=s.friends.dog
+    const p=s.friends.chase
     assert.equal(p.moodUntil,start+week)
     assert.equal(moodValue(p),expected)
     assert.equal(canGoOut(p),expected>0)
-    assert.equal(canSkill(s,'dog'),expected>0)
+    assert.equal(canSkill(s,'chase'),expected>0)
   }
 })
 
@@ -42,16 +42,16 @@ test('old pets start at full mood exactly once and an expired timestamp stays ex
   let now=start
   t.mock.method(Date,'now',()=>now)
   for(const p of Object.values(s.friends))delete p.moodUntil
-  s.friends.cat.moodUntil=0
+  s.friends.rocky.moodUntil=0
   const restored=reload(s)
   now+=week/2
   const saved=reload(restored)
   for(const [id,p] of Object.entries(saved.friends)){
-    assert.deepEqual(p,{...s.friends[id],moodUntil:id==='cat'?0:start+week})
-    assert.equal(moodValue(p),id==='cat'?0:50)
+    assert.deepEqual(p,{...s.friends[id],moodUntil:id==='rocky'?0:start+week})
+    assert.equal(moodValue(p),id==='rocky'?0:50)
   }
   for(const bad of [-1,1.5,'100',null,false,Infinity,Number.MAX_SAFE_INTEGER+1]){
-    saved.friends.dog.moodUntil=bad
+    saved.friends.chase.moodUntil=bad
     assert.throws(()=>validate(saved))
   }
 })
@@ -105,21 +105,21 @@ test('a reusable toy helps the selected resident even at zero mood and zero full
   for(const item of toys){
     const s=newGame()
     s.coins=500
-    adopt(s,'cat')
-    const cat=structuredClone(s.friends.cat),p=s.friends.dog
+    adopt(s,'rocky')
+    const cat=structuredClone(s.friends.rocky),p=s.friends.chase
     Object.assign(p,{moodUntil:0,fullness:0,affection:28})
     s.bag[item]=1
     const now=Date.now()
-    assert.deepEqual(playWithToy(s,'dog',item,now),{xp:toyXp[item],mood:toyMood[item],prize:true})
+    assert.deepEqual(playWithToy(s,'chase',item,now),{xp:toyXp[item],mood:toyMood[item],prize:true})
     assert.equal(s.bag.yarn,2)
     assert.equal(p.moodUntil,now+toyMood[item]*point)
     assert.equal(canGoOut(p,now),false)
     const next=now+point/2
-    assert.deepEqual(playWithToy(s,'dog',item,next),{xp:toyXp[item],mood:toyMood[item],prize:false})
+    assert.deepEqual(playWithToy(s,'chase',item,next),{xp:toyXp[item],mood:toyMood[item],prize:false})
     assert.equal(p.moodUntil,now+2*toyMood[item]*point)
     assert.equal(s.xp,2*toyXp[item])
-    assert.equal(s.active,'cat')
-    assert.deepEqual(s.friends.cat,cat)
+    assert.equal(s.active,'rocky')
+    assert.deepEqual(s.friends.rocky,cat)
     assert.equal(s.bag[item],1)
     assert.equal(p.played,2)
     assert.equal(p.affection,32)
@@ -129,15 +129,15 @@ test('a reusable toy helps the selected resident even at zero mood and zero full
 })
 
 test('toy rewards respect both caps and keep restoring mood after daily XP runs out',()=>{
-  const s=newGame(),p=s.friends.dog,now=Date.now()
+  const s=newGame(),p=s.friends.chase,now=Date.now()
   addXp(s,98)
   p.moodUntil=now+99*point
   s.bag.duck=1
-  assert.deepEqual(playWithToy(s,'dog','duck',now),{xp:2,mood:1,prize:false})
+  assert.deepEqual(playWithToy(s,'chase','duck',now),{xp:2,mood:1,prize:false})
   assert.equal(p.moodUntil,now+week)
-  assert.deepEqual(playWithToy(s,'dog','duck',now),{xp:0,mood:0,prize:false})
+  assert.deepEqual(playWithToy(s,'chase','duck',now),{xp:0,mood:0,prize:false})
   p.moodUntil=0
-  assert.deepEqual(playWithToy(s,'dog','duck',now),{xp:0,mood:35,prize:true})
+  assert.deepEqual(playWithToy(s,'chase','duck',now),{xp:0,mood:35,prize:true})
   assert.equal(moodValue(p,now),35)
   assert.equal(s.xp,100)
 })

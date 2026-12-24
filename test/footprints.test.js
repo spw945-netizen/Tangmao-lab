@@ -12,8 +12,8 @@ test('sand excludes the water, grass, bridge, shipyard and both fishing piers',(
   const trail=[]
   const walk=stepper((...args)=>trail.push(args))
   walk('player',-4,1,3,1)
-  walk('dog',-11,2.4,-11,7.3)
-  walk('dog',8,15,14,15)
+  walk('chase',-11,2.4,-11,7.3)
+  walk('chase',8,15,14,15)
   assert.equal(trail.length,0)
   walk('player',10,3,10,14)
   assert.ok(trail.length>4)
@@ -46,7 +46,7 @@ test('shoes and all seven pets leave alternating imprints aligned to the walk, n
 test('frame rate and pauses between steps do not affect spacing',()=>{
   function trail(n){
     const out=[],walk=stepper((id,x,z)=>out.push([x.toFixed(4),z.toFixed(4)]))
-    for(let j=0;j<n;j++)walk('dog',10+7*j/n,8,10+7*(j+1)/n,8)
+    for(let j=0;j<n;j++)walk('chase',10+7*j/n,8,10+7*(j+1)/n,8)
     return out
   }
   assert.deepEqual(trail(7),trail(225))
