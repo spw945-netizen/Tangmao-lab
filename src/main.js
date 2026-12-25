@@ -41,6 +41,7 @@ import {homeView,storeView,libraryView,bankView} from './home.js'
 import {places,treeSites,mathChest,region} from './journey.js'
 import {islandTime,closedForNight,sleepUntilMorning,makeNightSignal} from './daylight.js'
 import {lighthouseSite} from './terrain.js'
+import {THEMES} from './theme.js'
 import {scarecrowSite} from './farm.js'
 import {makeHeartCue} from './heart.js'
 import {titleScreen} from './title.js'
@@ -524,6 +525,7 @@ function redraw(){
   world.setPet(s.active,companion().outfit,canGoOut(companion()),companion().equip)
   world.updateGarden(s.plots)
   world.openBridge(playerRank(s).level>=30)
+  world.setTheme(s.theme)
   if(indoors)world.setHome(s,night,room)
 }
 function rememberLevel(){
@@ -1898,6 +1900,14 @@ function run(value,confirmed=false){
       if(s.sound)play('open')
       break
     case 'level':s.level=k;q=null;notifyChanged('已选好难度','check');break
+    case 'theme':{
+      if(!THEMES.includes(k)||s.theme===k)break
+      s.theme=k
+      world.setTheme(s.theme)
+      notifyChanged(k==='christmas'?'圣诞主题来啦！':'换回正常主题啦！',k==='christmas'?'snow':'check','open',
+        k==='christmas'?'圣诞主题来啦！小岛和房间都换上新装扮啦！':'换回平常的小岛啦！')
+      break
+    }
     case 'backup':backup();break
     case 'restore':loadSave();break
     case 'confirm':confirmRestore();break
@@ -2182,6 +2192,7 @@ function start(){
   const onReady=()=>welcome.classList.add('ready')
   world=makeWorld({canvas:$('#scene'),onTap,onMove,onReady})
   world.setNight(night,true)
+  world.setTheme(s.theme)
   rememberLevel();redraw()
   configureAudio({sound:s.sound,music:true})
   playLimit.pause()

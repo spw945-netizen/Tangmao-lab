@@ -14,6 +14,7 @@ import {homeLimit,playerRank,hungry,canGoOut,moodValue} from './game.js'
 import {i,button,big,ib} from './views.js'
 import {createIndoorWalk,floorPoint,roomTilt} from './indoorWalk.js'
 import {buildStarBankInterior, bankSpots, bankView} from './starBankInterior.js'
+import {isChristmas} from './theme.js'
 import './home.css'
 export {bankView}
 
@@ -92,18 +93,21 @@ export function interiorHasLamp(room){return room!=='bank'}
 
 // Pure light recipe per indoor room. home/library keep their original day /
 // night values; the store always uses the shop daylight recipe and the bank
-// mirrors the store. The sun remains the only shadow-casting light.
-export function interiorLighting(room,night){
+// mirrors the store. The sun remains the only shadow-casting light. The
+// christmas theme only nudges the cottage: cooler daylight, one extra lamp
+// step and a deeper night sky, so snow reads as cold light rather than dusk.
+export function interiorLighting(room,night,theme='normal'){
   if(room==='bank'||room==='store')return {...STORE_DAY_LIGHT}
   // The workshop folds paper by daylight only: night never reaches it
   // (sync stops the flag at the door), so its background is its own warm tint.
   if(room==='paper')return {...STORE_DAY_LIGHT,background:0xffe4b2}
+  const snow=isChristmas(theme)
   return {
-    sun:night?.58:2.176,sunColor:night?0xb2ceff:0xfff0d1,
-    hemi:night?.69:1.516,hemiSky:night?0x809dfc:0xfffbf5,hemiGround:null,
+    sun:night?.58:2.176,sunColor:night?0xb2ceff:(snow?0xfff4e4:0xfff0d1),
+    hemi:night?.69:1.516,hemiSky:night?0x809dfc:(snow?0xf6fbff:0xfffbf5),hemiGround:null,
     rim:null,rimColor:null,
-    lamp:night?6:0,
-    background:room==='library'?0xb7d989:night?0x454466:0xf5c692
+    lamp:night?(snow?7:6):0,
+    background:room==='library'?0xb7d989:night?(snow?0x3c3b5c:0x454466):0xf5c692
   }
 }
 
@@ -120,8 +124,9 @@ export function makeHome(lights,disposeModel,room='home'){
   // old lamp object stays only for the rooms that always had it.
   if(interiorHasLamp(room))scene.add(lamp)
   scene.background=new T.Color(0xf5c692)
-  const setNight=store||library||bank||workshop?null:buildCottage(scene)
-  const tick=store?buildStore(scene):library?buildLibrary(scene):bank?buildStarBankInterior(scene):workshop?buildWorkshop(scene):null
+  const built=store?buildStore(scene):library?buildLibrary(scene):workshop?buildWorkshop(scene):bank?null:buildCottage(scene)
+  const setNight=built?built.setNight:null
+  const tick=built?built.update:(bank?buildStarBankInterior(scene):null)
   const [gx,gz]=store?guestSpot:library?librarySpots.girl:bank?bankSpots.girl:workshop?paperSpots.girl:girlSpot
   const motion=createIndoorWalk(room,[gx,gz])
   const elf=library?createElf():null
@@ -154,6 +159,7 @@ export function makeHome(lights,disposeModel,room='home'){
     night=night&&!store&&!library&&!workshop
     nightNow=night
     setNight?.(night,s.bag)
+    built?.setTheme(s.theme)
     let ids,spots
     if(workshop){
       ids=[];spots=[]
@@ -171,7 +177,7 @@ export function makeHome(lights,disposeModel,room='home'){
     // drives the awake owl + portal haze), while interiorLighting('bank', …)
     // returns the store's bright recipe. Only the existing sun/hemi/rim and
     // (for non-bank rooms) lamp are touched — no new shadow-casting light.
-    const li=interiorLighting(room,night)
+    const li=interiorLighting(room,night,s.theme)
     sunlight.intensity=li.sun
     sunlight.color.set(li.sunColor)
     sky.intensity=li.hemi

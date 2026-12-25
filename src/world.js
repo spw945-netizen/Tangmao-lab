@@ -36,6 +36,8 @@ import {buildPool} from './pool.js'
 import {places,mathChest,pathTo,walkable,region} from './journey.js'
 import {makeHome} from './home.js'
 import {makeIntro} from './intro.js'
+import {normalizeTheme,lightPreset} from './theme.js'
+import {buildSnow} from './christmas.js'
 import {buildStarBank} from './starBankScene.js'
 const clamp=T.MathUtils.clamp
 const deg=.634
@@ -121,9 +123,8 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   const sky=scene.children.find(v=>v.isHemisphereLight)
   const rim=scene.children.find(v=>v.isDirectionalLight&&v!==sun)
   const fireflies=buildFireflies(scene)
-  const skyDay=sky.color.clone(),groundDay=sky.groundColor.clone()
-  const blue=new T.Color(0x969dff),violet=new T.Color(0x7779b5)
-  let night=false,dark=0
+  const tint=new T.Color()
+  let night=false,dark=0,theme='normal'
   function setNight(value,immediate=false){
     night=value
     gulls.setNight(night)
@@ -138,11 +139,20 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   }
   function lighting(dt){
     dark+=clamp(Number(night)-dark,-dt*.38,dt*.38)
-    sun.intensity=2.176*(1-dark)
-    rim.intensity=.88*(1-dark)
-    sky.intensity=1.516-.576*dark
-    sky.color.copy(skyDay).lerp(blue,dark)
-    sky.groundColor.copy(groundDay).lerp(violet,dark)
+    const day=lightPreset(theme,false,'island'),nightP=lightPreset(theme,true,'island')
+    sun.intensity=day.sun.intensity+(nightP.sun.intensity-day.sun.intensity)*dark
+    rim.intensity=day.rim.intensity+(nightP.rim.intensity-day.rim.intensity)*dark
+    sky.intensity=day.sky.intensity+(nightP.sky.intensity-day.sky.intensity)*dark
+    sky.color.set(day.sky.color).lerp(tint.set(nightP.sky.color),dark)
+    sky.groundColor.set(day.sky.ground).lerp(tint.set(nightP.sky.ground),dark)
+  }
+  function setTheme(value){
+    theme=normalizeTheme(value)
+    islandHandle.setTheme(theme)
+    snow.setTheme(theme)
+    tracks.setTheme(theme)
+    intro?.setTheme(theme)
+    previewRoom?.userData.setTheme?.(theme)
   }
   let inside=null
   const bankEntryGate=createBankEntryGate()
@@ -171,7 +181,8 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     // lock page, night updates or redraw() — is the same room and never rerolls.
     if(bankEntryGate.enter(state,room))inside.rerollBankClocks?.()
   }
-  const clock=island(scene)
+  const islandHandle=island(scene)
+  const snow=buildSnow(scene)
   const starBank=buildStarBank(scene)
   const tracks=buildFootprints(scene)
   const fountain=buildFountain(scene,...spring),trail=makeTrail(scene)
@@ -405,7 +416,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     updateRod(elapsed,true,school[catchIndex]?.fish.position,phase,escaped)
     return points
   }
-  let previewRenderer,previewScene,previewCam,previewModel,previewId,spin=.25,spinAt=0
+  let previewRenderer,previewScene,previewCam,previewModel,previewId,previewRoom=null,spin=.25,spinAt=0
 
   // Worn gear is part of the model cache key: swapping a hat rebuilds the pup.
   const gearKey=e=>{const g=e||{};return (g.hat||'')+','+(g.pack||'')+','+(g.badge||'')}
@@ -642,7 +653,11 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     const going=len>.045
     if(going){
       const k=Math.min(1,dt*speed/len),u=o.position.x+dx*k,v=o.position.z+dz*k
-      if(!atlas&&(o.position.y<0||floorAt(u,v)<0)){
+      // Whether the ground underfoot takes a print at all — yielding sand down at the
+      // surf line, or snow inland once the winter theme is on — is the stepper's own
+      // call. Testing the floor height here used to gate it, and flat turf reports
+      // negative zero, which is never less than zero.
+      if(!atlas){
         if(o===girl)tracks.girl('player',o.position.x,o.position.z,u,v)
         else if(o===pet&&accompanies)tracks.pal(petId,o.position.x,o.position.z,u,v)
       }
@@ -662,7 +677,9 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
       previewCam.position.set(0,2.25,5);previewCam.lookAt(0,.72,0)
       previewScene=new T.Scene()
       lights(previewScene,false)
-      previewScene.add(bedroom())
+      previewRoom=bedroom()
+      previewRoom.userData.setTheme?.(theme)
+      previewScene.add(previewRoom)
       contact(previewScene,1.74,.924,.392)
       const el=previewRenderer.domElement
       let drag=null,touch=null
@@ -695,6 +712,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(elapsed-spinAt>2)spin*=.945
     previewModel.rotation.y=spin+.192*Math.sin(elapsed*1.71)
     previewModel.userData.update(elapsed,false,elapsed<happyUntil)
+    previewRoom?.userData.update?.(elapsed)
     previewRenderer.render(previewScene,previewCam)
   }
   let last=0
@@ -716,7 +734,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     const covered=canvas.parentElement.dataset.mode==='dialog'
     if(t-last<1000/(covered?large?30:8:50)-1)return
     const dt=Math.min(.072,(t-last)*.001)
-    last=t;elapsed+=dt;clock.value=elapsed
+    last=t;elapsed+=dt;islandHandle.time.value=elapsed
     if(play){play.draw(renderer,dt,W,H);return}
     if(large)renderPet()
     if(!pet)return
@@ -728,6 +746,9 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(deepWorld){deepWorld.draw(renderer,elapsed,W,H);return}
     if(inside){inside.draw(renderer,elapsed,W,H);return}
     lighting(dt)
+    islandHandle.update?.(elapsed,dark)
+    snow.setHidden(!!atlas)
+    snow.update(dt,elapsed,dark,H/hh,focusX,focusZ)
     starBank.update(elapsed,dark)
     tracks.update(t*.001,!digging&&!swimming&&!fishing&&!atlas&&!sailing)
     coast(elapsed)
@@ -748,6 +769,8 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
         projection();cameraPose()
         fireflies(elapsed,dark,focusX,focusZ)
         sun.position.set(focusX-6.8,12.5,focusZ+5);sun.target.position.set(focusX,0,focusZ)
+        snow.setHidden(true)
+        snow.update(dt,elapsed,dark)
         renderer.render(scene,camera)
         return
       }
@@ -900,7 +923,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     renderer.render(scene,camera)
   }
   requestAnimationFrame(frame)
-  return {refreshPlayer,setPaused,setNight,setPet,setHome,setPaperMate,setWild,clearWild,cheerWild,walkInside:(x,y)=>inside?.walk(x,y),showPet,celebrate,pat,startPlay,petAt:(x,y)=>far?far.petAt(x,y):inside?.petAt(x,y),moveTo,updateGarden,project,setFishing,
+  return {refreshPlayer,setPaused,setNight,setTheme,setPet,setHome,setPaperMate,setWild,clearWild,cheerWild,walkInside:(x,y)=>inside?.walk(x,y),showPet,celebrate,pat,startPlay,petAt:(x,y)=>far?far.petAt(x,y):inside?.petAt(x,y),moveTo,updateGarden,project,setFishing,
     wakeOwl:()=>inside?.wakeOwl?.(),
     nudgeOwl:()=>inside?.nudgeOwl?.(),
     startPrayer,seekElf,greetElf,updateTrees,actorBehindTree,setSailing,setOcean,setDeep,setDeepCatch:ids=>deepWorld?.setCatchables(ids),

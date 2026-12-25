@@ -1103,3 +1103,10 @@ const turtleIcon =
   both(e(31,36,5,3,'ff9aa2'))+line('M43 38Q50 44 57 38','17665c',2.8)+
   gleam('M34 22Q39 14 47 13',4)+spark(86,14,.18,'fff797')
 Object.assign(artwork,{clown:clownIcon,tang:tangIcon,shrimp:shrimpIcon,starfish:starfishIcon,seahorse:seahorseIcon,jelly:jellyIcon,lobster:lobsterIcon,puffer:pufferIcon,lantern:lanternIcon,turtle:turtleIcon})
+
+// Festival theme switch icon: a six-armed snowflake with a milk-white core.
+const snowIcon=Array.from({length:3},(_,i)=>rot(i*60,
+  line('M50 12V88','49c2eb',6)+line('M50 25L39 16 M50 25L61 16 M50 75L39 84 M50 75L61 84','49c2eb',5)+
+  gleam('M50 20V44',4)
+)).join('')+dot(50,50,9,'milk','49c2eb',3)
+Object.assign(artwork,{snow:snowIcon})

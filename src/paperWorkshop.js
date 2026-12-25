@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {group,mesh,box,ball,cyl,stick,batch,TAU,randomSequence} from './shapes.js'
+import {xmasTree,giftBox,wreath,xmasLights} from './christmas.js'
+import {isChristmas} from './theme.js'
 
 // Five shelf spots for folded paper companions. Lower row sits on the low
 // cabinet, upper row on the middle shelf; the walking mate stands beside the girl.
@@ -767,9 +769,31 @@ export function buildWorkshop(scene){
   pottedPlant(room,-6.85,0,3.52,1.12,jade,mint)
   pottedPlant(room,-1.9,1.05,-4.50,.42,berry,blush)
   const path=bunting(room)
+  // Christmas overlay: a tree under the blueprint wall, presents at its foot,
+  // a gift on the work table, a wreath beside the window and lights above it.
+  const xg=group()
+  xmasTree(xg,{x:-4.7,y:0,z:-3.6,scale:.55})
+  giftBox(xg,{x:-3.98,y:0,z:-3.88,w:.3,h:.25,d:.3,color:0xe5324c,ribbon:0xffc654}).rotation.y=.35
+  giftBox(xg,{x:-4.88,y:0,z:-2.98,w:.26,h:.22,d:.26,color:0x2f8f5b,ribbon:0xffc654}).rotation.y=-.3
+  giftBox(xg,{x:-6.22,y:.812,z:.06,w:.26,h:.22,d:.26,color:0xffc654,ribbon:0xe5324c}).rotation.y=.2
+  wreath(xg,{x:-2.98,y:2.35,z:-4.86,r:.36})
+  const coords=[]
+  const palette=[0xffdb70,0xfff6e8,0xff5062,0x3fa36a]
+  ;[[-4.23,.25,-3.4],[-5.06,.41,-3.47],[-4.49,.58,-3.99],[-4.62,.74,-3.28],[-4.99,.91,-3.79],[-4.44,1.07,-3.64],[-4.85,1.24,-3.41],[-4.71,1.4,-3.76]]
+    .forEach(([x,y,z],i)=>coords.push([x,y,z,palette[i%4]]))
+  let prev=null
+  for(let i=0;i<9;i++){
+    const t=i/8,x=-2.3+3.5*t,y=3.76+.05*Math.sin(Math.PI*t),z=-4.48
+    if(prev)stick(xg,0x2f8f5b,prev,[x,y,z],.026,.026,6)
+    prev=[x,y,z]
+    coords.push([x,y-.09,z+.03,[0xffdb70,0xfff6e8,0xff5062][i%3]])
+  }
   const shop=batch(room)
   shop.name='paper workshop'
-  scene.add(shop)
+  const xmas=batch(xg)
+  xmas.name='paper workshop christmas'
+  xmas.visible=false
+  scene.add(shop,xmas)
   if(view){
     const vm=batch(view)
     vm.castShadow=vm.receiveShadow=false
@@ -780,15 +804,25 @@ export function buildWorkshop(scene){
   const mobile2=hangingMobile(p2.x,p2.y-.02,p2.z,[sky,blush,honey])
   scene.add(mobile1,mobile2)
   const spin=pinwheel(scene,.72,1.05,-4.48)
+  const xmasGlow=xmasLights(scene,coords)
+  function setTheme(theme){
+    const on=isChristmas(theme)
+    xmas.visible=on
+    xmasGlow.node.visible=on
+  }
   let last=0, spinPhase=0
-  return (t,happy)=>{
-    const dt=Math.min(.1,Math.max(0,t-last))
-    last=t
-    spinPhase+=dt*(happy?7.5:2.5)
-    spin.rotation.z=spinPhase
-    for(const [m,ph] of [[mobile1,0],[mobile2,1.7]]){
-      m.rotation.z=.055*sin(t*.92+ph)+(happy?.03*sin(t*5.5+ph):0)
-      m.rotation.x=.036*sin(t*.71+ph*1.4)
-    }
+  return {
+    update(t,happy){
+      const dt=Math.min(.1,Math.max(0,t-last))
+      last=t
+      spinPhase+=dt*(happy?7.5:2.5)
+      spin.rotation.z=spinPhase
+      for(const [m,ph] of [[mobile1,0],[mobile2,1.7]]){
+        m.rotation.z=.055*sin(t*.92+ph)+(happy?.03*sin(t*5.5+ph):0)
+        m.rotation.x=.036*sin(t*.71+ph*1.4)
+      }
+      xmasGlow.update(t)
+    },
+    setTheme
   }
 }

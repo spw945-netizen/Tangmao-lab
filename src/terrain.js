@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {TAU,randomSequence, mesh} from './shapes.js'
+import {normalizeTheme} from './theme.js'
 
 // The grass ellipse is 7.67 times the original playable meadow.
 export const center=-14.95, rx=26.4, rz=20.45
@@ -95,15 +96,16 @@ export function floorAt(x,z) {
   return -(Math.min(.18,Math.max(0,(shore(x,z)+.18)*.48)))
 }
 
-let lawn
-function lawnTexture() {
-  if(lawn)return lawn
+// Cached per season: the snow lawn is a different canvas, not a re-skin.
+const lawns=new Map()
+function lawnTexture(snow=false) {
+  if(lawns.has(snow))return lawns.get(snow)
   const r=randomSequence(6)
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=3072
   const ctx=canvas.getContext('2d')
   ctx.scale(48,48);ctx.translate(32,46)
-  ctx.fillStyle='#a4d959';ctx.fillRect(-32,-46,64,64)
+  ctx.fillStyle=snow?'#f4f8ff':'#a4d959';ctx.fillRect(-32,-46,64,64)
   function spot(x,z,a,b,c,rot=0) {
     ctx.beginPath();ctx.ellipse(x,z,a,b,rot,0,TAU);ctx.fillStyle=c;ctx.fill()
   }
@@ -115,10 +117,10 @@ function lawnTexture() {
   }
   // Meadow color variation, little sprigs and clover.
   for(let i=0;i<970;i++){
-    haze(r()*54-27,r()*44-37,1+r()*2,1+r()*1.5,r()<.58?'#34b9683b':'#dff94455')
+    haze(r()*54-27,r()*44-37,1+r()*2,1+r()*1.5,r()<.58?(snow?'#cfe2f7cc':'#34b9683b'):(snow?'#ffffffaa':'#dff94455'))
   }
   for(let i=0;i<33500;i++){
-    let x=r()*54-27,z=r()*44-37,w=.018+.07*r(),c=r()>.55?'#80c3418a':'#ddf577a3'
+    let x=r()*54-27,z=r()*44-37,w=.018+.07*r(),c=r()>.55?(snow?'#dbe9fa':'#80c3418a'):(snow?'#ffffffcc':'#ddf577a3')
     if(i%5===2){
       for(let j=-1;j<2;j++)spot(x+w*j*.97,z+Math.abs(j)*w*.62,w*.37,w*1.18,c,j*.76)
     } else if(i%3){
@@ -128,9 +130,16 @@ function lawnTexture() {
     }
   }
   // Willow forest has cooler, dappled turf. The farm gets a sunnier meadow.
-  haze(-12,-19,14,14,'#18854d99')
-  haze(-9,-15,9,10,'#2f914666')
-  haze(14,-9,9,7,'#ffec5a52')
+  if(snow){
+    // Snow keeps the same layout but swaps turf for cream snow with pale blue drifts.
+    haze(-12,-19,14,14,'#bdd3e9a0')
+    haze(-9,-15,9,10,'#c9dbee88')
+    haze(14,-9,9,7,'#fff1c070')
+  }else{
+    haze(-12,-19,14,14,'#18854d99')
+    haze(-9,-15,9,10,'#2f914666')
+    haze(14,-9,9,7,'#ffec5a52')
+  }
   const dirt='#f5d48a'
   function paths(edge,c){
     ctx.lineWidth=1.42+edge;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=c
@@ -160,17 +169,79 @@ function lawnTexture() {
     spot(-.1,1.59,2.28+edge*.5,1.66+edge*.5,c,.13)
     spot(20.55,3.03,1.08,.62,c)
   }
+  // Snow on a walked route is not a paint job: it piles along the kerb, thins to a
+  // bare trodden track down the middle, and only bridges the road in quiet stretches.
+  function roadSnowdrifts(isRoad,isPath){
+    const step=.09,kerb=[],sheet=[],track=[]
+    const reach=(x,z,d)=>{
+      for(let k=0;k<8;k++){
+        const a=k*TAU/8
+        if(!isPath(x+Math.cos(a)*d,z+Math.sin(a)*d))return false
+      }
+      return true
+    }
+    // Two crossing sines give slow along-the-road variation instead of noise.
+    const drift=(x,z)=>.5+.5*Math.sin(x*.36+z*.23)*Math.sin(x*.12-z*.31)
+    for(let x=-27;x<27;x+=step)for(let z=-37;z<7;z+=step){
+      if(!isPath(x,z))continue
+      const p=[x,z,drift(x,z)]
+      if(reach(x,z,.34))track.push(...p)
+      else if(reach(x,z,.22))sheet.push(...p)
+      else kerb.push(...p)
+    }
+    // 1. Kerb drifts: cool blue shading under a rounded crest leaning off the road.
+    for(let i=0;i<kerb.length;i+=3){
+      const x=kerb[i],z=kerb[i+1],d=kerb[i+2]
+      if(r()>.32+d*.64)continue
+      const w=.15+r()*.19+d*.13
+      spot(x-.035,z+.055,w*1.52,w*1.14,r()<.5?'#c2d5efb8':'#ccdcf0ae',r()*TAU)
+      spot(x+.02,z-.012,w,w*.86,r()<.45?'#ffffff':'#f6faff',r()*TAU)
+    }
+    // 2. Sheets: half-cover with a soft edge, so the road keeps reading as a route.
+    for(let i=0;i<sheet.length;i+=3){
+      const x=sheet[i],z=sheet[i+1],d=sheet[i+2]
+      if(r()>.26+d*.48)continue
+      const w=.1+r()*.15
+      spot(x-.02,z+.035,w*1.3,w,r()<.5?'#cadcf3a8':'#d8e7f7a0',r()*TAU)
+      spot(x,z-.01,w,w*.8,r()<.5?'#fdfefe':'#f1f7ff',r()*TAU)
+    }
+    // 3. The trodden centre stays warm sand, just dusted where the drift closes in.
+    for(let i=0;i<track.length;i+=3){
+      const x=track[i],z=track[i+1],d=track[i+2]
+      if(r()>.08+d*.3)continue
+      const w=.07+r()*.11
+      spot(x,z,w,w*.76,'#f4f9ffd8',r()*TAU)
+    }
+    // 4. Loose grains and the dull sheen of packed snow over the exposed sand.
+    for(let i=0;i<9000;i++){
+      const x=r()*54-27,z=r()*44-37
+      if(!isRoad(x,z))continue
+      spot(x,z,.015+.04*r(),.015+.03*r(),r()<.72?'#ffffffb0':'#d9c49a88',r()*TAU)
+    }
+  }
   paths(.24,'#bfdc5a');paths(.13,'#eacc79');paths(0,dirt)
   // Add pebbles only to the actual paths.
   const px=ctx.getImageData(0,0,3072,3072).data
-  for(let i=0;i<56000;i++){
-    let x=r()*50-21.5,z=r()*37-31,w=.02+.065*r()
-    if(px[(Math.floor((x+32)*48)+Math.floor((z+46)*48)*3072)*4]===245) {
-      spot(x,z,w,w*.64,r()<.46?'#ffe5a3':'#eac279',r())
+  const channel=(x,z)=>px[(Math.floor((x+32)*48)+Math.floor((z+46)*48)*3072)*4]
+  const isRoad=(x,z)=>channel(x,z)===245
+  // The kerb ring paints as 234; together with the sandy body it is "walked surface".
+  const isPath=(x,z)=>{const c=channel(x,z);return c===245||c===234}
+  if(snow)roadSnowdrifts(isRoad,isPath)
+  if(!snow){
+    for(let i=0;i<56000;i++){
+      let x=r()*50-21.5,z=r()*37-31,w=.02+.065*r()
+      if(isRoad(x,z)){
+        spot(x,z,w,w*.64,r()<.46?'#ffe5a3':'#eac279',r())
+      }
     }
   }
   for(const [x,z,a] of [[-3.95,-.54,.4],[-3.52,-.05,1.6],[-2.95,.16,.15],[3.86,-.22,1.8],[3.31,.24,.16],[-2.76,4.08,.6],[-2.21,3.65,-.1],[1.35,-2.9,-.3],[1.14,-2.17,.38],[1.34,-3.49,1.1]]){
-    spot(x,z+.045,.33,.24,'#d6ae68',a);spot(x,z,.34,.25,'#ffe8b0',a)
+    // Same tread marks, dressed for winter: a cool dip with a firm snow lip.
+    if(snow){
+      spot(x,z+.055,.34,.25,'#bfd3ec99',a);spot(x,z+.01,.3,.21,'#f8fcff',a)
+    }else{
+      spot(x,z+.045,.33,.24,'#d6ae68',a);spot(x,z,.34,.25,'#ffe8b0',a)
+    }
   }
   let map
   function finish(){
@@ -180,8 +251,9 @@ function lawnTexture() {
     }
     return map
   }
-  lawn={haze,finish}
-  return lawn
+  const out={haze,finish}
+  lawns.set(snow,out)
+  return out
 }
 
 // The harbor and the water share one animation value per island.
@@ -193,7 +265,9 @@ export function seaNight(scene){
 }
 
 export function ground(scene) {
-  const {haze,finish}=lawnTexture()
+  const lawn=lawnTexture(false)
+  const {haze,finish}=lawn
+  let snowLawn=null,texNormal=null,texSnow=null
   const time={value:0}
   // Add a few extra spokes just on the curving ends of the broad sandy point.
   const angles=[]
@@ -300,5 +374,15 @@ export function ground(scene) {
   })
   const water=new T.PlaneGeometry(480,480);water.rotateX(-Math.PI/2)
   mesh(scene,water,oceanMat,0,-.31,0)
-  return {time, shade:(x,z,w,d,color='#54491677')=>haze(x,z,w,d,color), finish(){grass.map=finish()}}
+  return {time, shade:(x,z,w,d,color='#54491677')=>haze(x,z,w,d,color), finish(){if(!texNormal)texNormal=finish();grass.map=texNormal}, setSeason(theme){
+    if(normalizeTheme(theme)==='christmas'){
+      if(!snowLawn)snowLawn=lawnTexture(true)
+      if(!texSnow)texSnow=snowLawn.finish()
+      grass.map=texSnow
+    }else{
+      if(!texNormal)texNormal=finish()
+      grass.map=texNormal
+    }
+    grass.needsUpdate=true
+  }}
 }

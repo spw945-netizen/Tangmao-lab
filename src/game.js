@@ -7,6 +7,7 @@ import {createStarBank,validateStarBank} from './starBank.js'
 import {newPaperState,normalizePaper} from './paper.js'
 import {newBrawlState,normalizeBrawl} from './brawl.js'
 import {newDeepState,normalizeDeep} from './deepSea.js'
+import {normalizeTheme} from './theme.js'
 
 // Keep the release slot stable across updates. Trial saves stay in their original slot.
 export const key='paw-island.community.v1'
@@ -165,7 +166,7 @@ export function useSkill(s,id,now=Date.now()){
 function member(id){return {name:animals[id].name,affection:25,fullness:80,moodUntil:Date.now()+fullMoodTime,outfit:'none',equip:{hat:'',pack:'',badge:''},fed:0,played:0}}
 export function newGame(){
   return {
-    profile:null,version:1,rangeVersion:2,morningAt:0,ownsShip:false,reefStars:0,sound:true,music:true,level:'50',coins:0,
+    profile:null,version:1,rangeVersion:2,morningAt:0,ownsShip:false,reefStars:0,sound:true,music:true,theme:'normal',level:'50',coins:0,
     xp:0,xpDay:{date:today(),count:0},
     limit:defaultLimit,daily:newDay(),cropDay:{date:today(),count:0},fishingDay:{date:today(),count:0},
     mushroomDay:{date:today(),count:0},harvestToday:newHarvest(),blessing:{date:'',surprise:''},
@@ -389,6 +390,7 @@ export function validate(state){
   state.paper=normalizePaper(state.paper)
   state.brawl=normalizeBrawl(state.brawl)
   state.deep=normalizeDeep(state.deep)
+  state.theme=normalizeTheme(state.theme)
   const fields=newGame()
   for(const k of Object.keys(state))if(!Object.hasOwn(fields,k))delete state[k]
   return state

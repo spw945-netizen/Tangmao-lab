@@ -8,6 +8,7 @@ import {unicornCost} from './game.js'
 import {animals,names,treasureValues,crops,cropLeft,snacks,cans,meals,toys,gear,equips,equipSlots,ingredients,resources,cost,shipPrice,recipes,cookSeconds,levels,today,playerRank,xpLimit,xpThresholds,skillCost,foodFullness,foodMood,toyXp,toyMood,moodValue,hungry,canGoOut,canSkill,skills,dailyStatus,fishingLeft,rewardLimits} from './game.js'
 import {readQuestion} from './math.js'
 import {deepUnlocked} from './deepSea.js'
+import {THEMES,themeNames} from './theme.js'
 
 export const i=icon
 export function button(act,content,cls='',label='',disabled=false,attrs=''){
@@ -387,11 +388,13 @@ export function makePanel(s,page,sub,q,which){
     title='小岛设置';cls='options'
     const time=islandTime(Date.now(),s.morningAt)
     const tabLevels=['plus','10','20','50','100'].map(k=>button('level:'+k,levels[k],'mode '+(s.level===k?'chosen':''))).join('')
-    read='这里可以选择题目难度，打开或关闭声音。'
+    read='这里可以选择题目难度，打开或关闭声音，还可以切换节日主题。'
     const toggle=(key,label,val)=>button(key,label+'<span class="switch '+(val?'on':'')+'"></span>','toggle')
+    const themePick=THEMES.map(k=>button('theme:'+k,i(k==='christmas'?'snow':'outside')+themeNames[k],'mode '+(s.theme===k?'chosen':''),'',false,'aria-pressed="'+(s.theme===k)+'"')).join('')
     body='<div class="island-manage">'+button('customize',i('player')+'我的形象')+button('parents',i('lock')+'家长后台')+'</div>'+
     '<div class="day-state">'+i(time.night?'star':'outside')+(time.night?'夜晚':'白天')+'　'+time.changeAt+(time.night?' 天亮':' 天黑')+'</div><h3>数学难度</h3><div class="modes ranges">'+tabLevels+'</div><div class="allowance"><h3>每日奖励</h3>'+rewardLimits.map(n=>button('limit:'+n,n+' 题','mode '+(s.limit===n?'chosen':''))).join('')+'</div><p class="rules">宝箱和钓鱼共用，今天还可领 '+day.left+' 次。<br>每天登录、答题、小游戏各 50 金币，共 150。祈福和卖宝藏另算。</p><div class="modes">'+toggle('audio','声音和朗读',s.sound)+toggle('music','背景音乐',s.music&&s.sound)+'</div>'+
     '<p class="rules">朗读只使用设备上的本地中文语音。</p>'+
+    '<h3>节日主题</h3><div class="modes themes">'+themePick+'</div><p class="rules">圣诞主题会给小岛和房间换上冬日装扮，随时可以换回来。</p>'+
     '<div class="details">完成 <b>'+s.total+'</b> 题　·　一次答对 <b>'+s.first+'</b> 题　·　收菜 <b>'+s.harvests+'</b> 次</div>'+
     row(big('recent','star','练习记录','small')+big('guide','map','怎么玩','small gold'))+
     '<div class="save">'+button('backup','导出进度')+button('restore','导入进度')+'</div>'+

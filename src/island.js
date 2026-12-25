@@ -4,12 +4,15 @@ import {ground,shore,floorAt} from './terrain.js'
 import {group,ball,cyl,box,stick,TAU,batch,randomSequence} from './shapes.js'
 import {cottage,shop} from './buildings.js'
 import {paperCottage,paperSite} from './paperHouse.js'
+import {buildIslandChristmas,snowCap} from './christmas.js'
+import {normalizeTheme} from './theme.js'
 
 const flowers=[0xffecf1,0xff708c,0xffbc20,0xfffbda,0xfca0f1,0xfee548]
 const wood=0xb36839, pale=0xfbeeaf
 
 export function island(scene) {
   const r=randomSequence(53),root=group(), terrain=ground(scene)
+  const caps=[]
   const pick=list=>list[Math.floor(r()*list.length)]
   const shade=terrain.shade
   function plant(x,z,size=1){
@@ -87,6 +90,10 @@ export function island(scene) {
     // Keep one batch per tree so a single crown can fade independently.
     const model=batch(t)
     model.userData.tree=true
+    const cap=snowCap()
+    cap.visible=false
+    model.add(cap)
+    caps.push(cap)
     scene.add(model)
   }
   function rail(x,z,num,angle=0,white=true){
@@ -235,7 +242,14 @@ export function island(scene) {
   scene.add(batch(outer))
   terrain.finish()
   const merged=batch(root);scene.add(merged)
-  return terrain.time
+  const xmas=buildIslandChristmas(scene,{house:[-4.56,-3.08,.19],store:[4.73,-3.03,-.18],paper:[paperSite.x,paperSite.z,paperSite.angle]})
+  function setTheme(theme){
+    const on=normalizeTheme(theme)==='christmas'
+    terrain.setSeason(on?'christmas':'normal')
+    for(const cap of caps)cap.visible=on
+    xmas.setTheme(theme)
+  }
+  return {time:terrain.time,setTheme,update:(t)=>xmas.update(t)}
 }
 
 export function makeCrop(kind,stage){
