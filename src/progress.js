@@ -25,7 +25,10 @@ export async function readProgressFile(file){
 
 // Importing includes parent-configured tasks and spendable time credits.
 // Never apply a preview after the user has left it, or when storage fails.
-export async function replaceProgress({next,currentProfile,control,authorize,active,storage}){
+// saveKey() picks the slot the imported save lands in and is resolved at write
+// time: the caller owns that choice (main.js sends it to the debug sandbox while
+// debugging) so this module never has to learn about debug mode itself.
+export async function replaceProgress({next,currentProfile,control,authorize,active,storage,saveKey=()=>key}){
   const failure={ok:false,error:'进度未替换，请检查浏览器存储空间'}
   try{
     const before=control.snapshot()
@@ -37,7 +40,7 @@ export async function replaceProgress({next,currentProfile,control,authorize,act
     const text=JSON.stringify(next)
     checkedFile(text)
     const store=storage??globalThis.localStorage
-    store.setItem(key,text)
+    store.setItem(saveKey(),text)
     return {ok:true}
   }catch{return failure}
 }

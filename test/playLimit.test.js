@@ -113,7 +113,7 @@ test('120-minute maximum is enforced without any parent setup, even after a relo
     day:'2026-1-10',limit:120,cutoff:null,usedMs:120*min,bonusMs:0,effectiveLimitMs:120*min,
     budgetRemainingMs:0,remainingMs:0,locked:true,lockedReason:'exhausted',paused:false,holds:[],
     allowStarBonus:false,redeemedToday:false,canRedeem:false,redeemReason:'bonus_disabled',redeemOptions:[],cutoffRemainingMs:null,
-    hasPin:false,storageOk:true
+    hasPin:false,storageOk:true,unlimited:false
   })
   c.dispose()
   assert.equal(d.tab().start().locked,true)
@@ -192,7 +192,7 @@ test('midnight uses local calendar boundaries and does not reset a zero budget o
     day:'2027-1-1',limit:22,cutoff:null,usedMs:1300,bonusMs:0,effectiveLimitMs:22*min,
     budgetRemainingMs:22*min-1300,remainingMs:22*min-1300,locked:false,lockedReason:null,paused:false,holds:[],
     allowStarBonus:false,redeemedToday:false,canRedeem:false,redeemReason:'bonus_disabled',redeemOptions:[],
-    cutoffRemainingMs:null,hasPin:true,storageOk:true
+    cutoffRemainingMs:null,hasPin:true,storageOk:true,unlimited:false
   })
   assert.ok((await c.configure({pin,limit:0})).ok)
   d.advance(24*60*min)
@@ -465,7 +465,7 @@ test('star bonus adds only today once, never changes the parent limit, and reset
   assert.deepEqual(c.redeemStatus(),{
     day:'2026-1-10',limit:10,cutoff:null,allowStarBonus:true,bonusMs:0,bonusMinutes:0,
     redeemedToday:false,canRedeem:true,reason:null,options:[5,10,15],redeemOptions:[5,10,15],
-    remainingMs:0,lockedReason:'exhausted',storageOk:true
+    remainingMs:0,lockedReason:'exhausted',storageOk:true,unlimited:false
   })
   for(const bad of [0,1,4,6,15.5,16,'10',null,undefined,-5]){
     const r=c.addBonus(bad)
@@ -496,7 +496,7 @@ test('star bonus adds only today once, never changes the parent limit, and reset
   assert.deepEqual(c.redeemStatus(),{
     day:'2026-1-10',limit:10,cutoff:null,allowStarBonus:true,bonusMs:10*min,bonusMinutes:10,
     redeemedToday:true,canRedeem:false,reason:'already_redeemed',options:[5,10,15],redeemOptions:[],
-    remainingMs:10*min,lockedReason:null,storageOk:true
+    remainingMs:10*min,lockedReason:null,storageOk:true,unlimited:false
   })
   const clock=JSON.parse(d.storage.getItem(clockKey))
   assert.equal(clock.bonusMs,10*min)

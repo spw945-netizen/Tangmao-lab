@@ -2,6 +2,7 @@ import {nameOf,islandName,normalizeProfile} from './profile.js'
 import {setAvatar} from './avatar.js'
 import {openAvatarEditor} from './avatarEditor.js'
 import {createPlayLimit} from './playLimit.js'
+import {debugSaveKey,debugEnabled,markDebug,debugSnapshot,saveKeyFor} from './debugMode.js'
 import {familyPanel} from './parents.js'
 import './levels.css'
 import './friends.css'
@@ -91,10 +92,26 @@ let opening=true,mini=null,lastRank,prevXp=0
 const welcome=$('#welcome')
 const companion=()=>s.friends[s.active]
 const nightSignal=makeNightSignal()
-let hadSaved=false
+let hadSaved=false,debug=false
 try{
-  const saved=localStorage.getItem(key)
-  if(saved){hadSaved=true;s=validate(JSON.parse(saved))}
+  debug=debugEnabled()
+  let real=null,bad=false
+  try{
+    const stored=localStorage.getItem(key)
+    if(stored){hadSaved=true;real=validate(JSON.parse(stored))}
+  }catch{bad=true}
+  if(debug){
+    // Debug survives a reload: resume today's sandbox if there is one, otherwise
+    // branch a fresh max-level copy off the real save.
+    let sandbox=null
+    try{
+      const savedDebug=localStorage.getItem(debugSaveKey)
+      if(savedDebug)sandbox=validate(JSON.parse(savedDebug))
+    }catch{sandbox=null}
+    s=sandbox||validate(debugSnapshot(real||s))
+    loaded=true
+  }else if(bad)throw Error('存档不完整')
+  else if(real)s=real
 }catch{loaded=false}
 const onboardingKey='paw.public.onboarding.v1'
 let onboardingRequired=true
@@ -108,7 +125,7 @@ try{
   }
 }catch{onboardingRequired=!(hadSaved&&loaded)}
 let locked=false,editor=null
-const playLimit=createPlayLimit({onChange:syncLimit})
+const playLimit=createPlayLimit({onChange:syncLimit,unlimited:()=>debug})
 const starSettings=createStarBankSettings({
   getState:()=>s,
   commit:()=>commit(),
@@ -116,7 +133,9 @@ const starSettings=createStarBankSettings({
 })
 const family=familyPanel(playLimit,{
   onStarSettings:()=>starSettings.open('tasks'),
-  onStarExchange:()=>openRestExchange()
+  onStarExchange:()=>openRestExchange(),
+  onDebug:on=>setDebugMode(on),
+  isDebug:()=>debug
 })
 const playClock=createPlayClock({onAddTime:()=>{
   // 已经有原生对话框（家长后台 / 兑换窗口 / 确认框等）打开时，不重复弹出兑换。
@@ -516,11 +535,48 @@ function save(){
   // A failed read must never turn the temporary starting state into a replacement save.
   if(!loaded)return false
   try{
-    localStorage.setItem(key,JSON.stringify(s))
+    localStorage.setItem(saveKeyFor(debug,key),JSON.stringify(s))
     return true
   }catch{
     if(!waitingSave){setTimeout(()=>message('未能保存，请导出进度','bag',4500),250);waitingSave=true}
   }
+}
+// The family debug switch, reached only from the parent panel behind the PIN.
+// Turning it on detaches the session onto a sandbox save (max level, 10000 coins)
+// and tells playLimit to stop counting today's play time altogether. The real
+// save keeps its own key untouched, so turning it off hands back the same
+// progress and the same remaining minutes as if the sandbox never ran.
+function setDebugMode(on){
+  const next=on===true
+  if(next===debug)return {ok:true}
+  if(next){
+    // Flush the real save first, while save() still points at the real key.
+    if(loaded)save()
+    if(!markDebug(true))return {ok:false,error:'请允许浏览器保存本地数据，再开启调试模式。'}
+    debug=true
+    s=validate(debugSnapshot(s))
+    loaded=true
+    try{localStorage.setItem(debugSaveKey,JSON.stringify(s))}catch{}
+  }else{
+    markDebug(false)
+    debug=false
+    try{localStorage.removeItem(debugSaveKey)}catch{}
+    let real=null,raw=null
+    try{raw=localStorage.getItem(key);if(raw)real=validate(JSON.parse(raw))}catch{real=null}
+    s=real||newGame()
+    loaded=!!real||!raw
+  }
+  // Ask the clock for a fresh reading now, so the HUD flips to 不限 immediately
+  // and today's ranges never receive the sandbox's elapsed time.
+  playLimit.update()
+  applyProfile()
+  ensureStarBankDay()
+  night=islandTime(Date.now(),s.morningAt).night
+  world?.setNight(night,true)
+  configureAudio(s)
+  rememberLevel()
+  redraw()
+  return {ok:true}
 }
 function redraw(){
   lastMood=moodSignature()
@@ -1410,7 +1466,8 @@ async function confirmRestore(){
       confirmLabel:'确认替换'
     }),
     active:()=>!locked&&page==='restore'&&pending===restore,
-    currentProfile:s.profile
+    currentProfile:s.profile,
+    saveKey:()=>saveKeyFor(debug,key)
   })
   if(!result.ok){
     if(result.error)message(result.error,'bag',3500)

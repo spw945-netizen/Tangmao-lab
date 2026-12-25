@@ -27,7 +27,11 @@ export function playClockStage(remainingMs) {
 
 // mm:ss, rounded up so "10 s" really covers the last ten seconds. Minutes can
 // exceed 59 (the daily limit goes up to 120), e.g. "120:00".
+// Debug mode hands us Infinity: there is nothing to count down, so the chip
+// reads a plain word instead of the impossible "Infinity:NaN".
+export const UNLIMITED_LABEL = '不限'
 export function clockLabel(remainingMs) {
+  if(!Number.isFinite(remainingMs))return UNLIMITED_LABEL
   const total = Math.max(0, Math.ceil(remainingMs / 1000))
   const minutes = Math.floor(total / 60)
   const seconds = total % 60

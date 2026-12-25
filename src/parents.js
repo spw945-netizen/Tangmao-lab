@@ -107,7 +107,7 @@ export function createFamilyTimerHold(control){
   }
 }
 
-export function familyPanel(control,{onStarSettings,onStarExchange}={}){
+export function familyPanel(control,{onStarSettings,onStarExchange,onDebug,isDebug}={}){
   const rest=restPage()
   const admin=familyDialog('admin',
     '<header><h2 id="family-admin-title" tabindex="-1" autofocus>'+icon('lock')+'家长后台</h2>'+
@@ -150,7 +150,8 @@ export function familyPanel(control,{onStarSettings,onStarExchange}={}){
     stats.hidden=!state.storageOk
     if(state.storageOk){
       used.textContent=time(Math.floor(state.usedMs/1000))
-      left.textContent=time(Math.ceil(state.remainingMs/1000))
+      // 调试模式下 remainingMs 是 Infinity，time() 会算出 NaN。
+      left.textContent=state.unlimited?'不限':time(Math.ceil(state.remainingMs/1000))
       const total=state.effectiveLimitMs??state.limit*60000
       const fraction=total?state.usedMs/total:0
       meter.style.width=Math.min(100,fraction*100)+'%'
@@ -184,6 +185,8 @@ export function familyPanel(control,{onStarSettings,onStarExchange}={}){
       (setup||mode==='edit'?limitFields(base):'')+
       (mode==='edit'?'<button type="button" class="family-change" aria-expanded="false">更改家长密码</button><div class="family-new"></div>':'')+
       (mode==='edit'&&typeof onStarSettings==='function'?'<button type="button" class="family-star-settings" aria-haspopup="dialog">'+icon('bank')+'星光时间银行设置</button>':'')+
+      (mode==='edit'&&typeof onDebug==='function'?'<div class="family-debug"><label for="family-debug"><input type="checkbox" id="family-debug"'+(isDebug?.()?' checked':'')+'> 调试模式</label>'+
+        '<small>开启后用一份独立的沙箱存档试玩：直接满级、10000 金币、不限游玩时长。真实存档原封不动地存在另一个键里，关掉后进度和今天的剩余时间都会回来。</small></div>':'')+
       '<div class="family-error" role="alert"></div>'+
       '<button type="submit">'+icon(verify?'lock':'check')+action+'</button>'
     const limit=form.querySelector('#family-limit')
@@ -217,6 +220,16 @@ export function familyPanel(control,{onStarSettings,onStarExchange}={}){
     }
     const starSettings=form.querySelector('.family-star-settings')
     if(starSettings)starSettings.onclick=()=>{if(!busy)onStarSettings()}
+    const debug=form.querySelector('#family-debug')
+    if(debug)debug.onchange=()=>{
+      if(busy){debug.checked=!debug.checked;return}
+      const result=onDebug(debug.checked)
+      if(result&&result.ok===false){
+        debug.checked=!debug.checked
+        return error(result.error||'暂时无法切换调试模式。',debug)
+      }
+      error(debug.checked?'调试模式已开启：满级、10000 金币、不限时长。':'调试模式已关闭，真实存档和今天的剩余时间都回来了。')
+    }
   }
 
   function open(){

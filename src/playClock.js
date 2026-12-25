@@ -119,10 +119,13 @@ export function createPlayClock({onAddTime, onReadTime} = {}) {
 
   function paint(remaining) {
     const text = clockLabel(remaining)
+    // Debug mode has no countdown at all, so the chip drops the "剩余" prefix.
+    const free = !Number.isFinite(remaining)
     if (text !== shownText) {
       shownText = text
-      label.textContent = '剩余 ' + text
-      chip.setAttribute('aria-label', (canReadTime ? '朗读现在的时间，' : '') + '今天剩余游玩时间 ' + text)
+      label.textContent = free ? text : '剩余 ' + text
+      chip.setAttribute('aria-label', (canReadTime ? '朗读现在的时间，' : '') +
+        (free ? '调试模式不限游玩时间' : '今天剩余游玩时间 ' + text))
     }
     root.classList.toggle('warning', remaining <= 60 * 1000)
     root.classList.toggle('final', remaining <= 10 * 1000)

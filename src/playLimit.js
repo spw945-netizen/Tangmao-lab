@@ -156,7 +156,7 @@ function record(ranges,start,end,left){
 
 export function createPlayLimit({
   onChange=()=>{}, storage, now=()=>Date.now(), doc=globalThis.document, win=globalThis.window,
-  crypto=globalThis.crypto, autoTick=true
+  crypto=globalThis.crypto, autoTick=true, unlimited=()=>false
 }={}){
   const store=()=>storage===undefined?globalThis.localStorage:storage
   let started=false,away=false,disposed=false,notifying=false,timer,cursor=null,day='',ranges=[]
@@ -184,26 +184,33 @@ export function createPlayLimit({
       // Only opt-in grants *new* exchanges. An already approved bonus lives
       // in today's clock, independent of later changes to this preference.
       const allowStarBonus=config.allowStarBonus===true
+      // Family debug mode stops the clock entirely: no time is recorded against
+      // today's ranges, and neither the daily allowance nor the cutoff can lock
+      // the game. Turning debug back off resumes from the untouched real budget.
+      const free=unlimited()===true
       const effectiveLimitMs=limit*minute+bonusMs
       // Time stops accruing at the cutoff even if no tick happened exactly then.
       // Calendar boundaries are in local time, even on days when the clock changes.
       const cutoffAt=cutoff===null?Infinity:d.setHours(0,cutoff,0,0)
       const endOfDay=cutoff===null?d.setHours(24,0,0,0):cutoffAt
       const cutoffReached=time>=cutoffAt
-      if(cursor!==null)
+      if(cursor!==null&&!free)
         ranges=record(ranges,Math.max(midnight,cursor),Math.min(time,cutoffAt),effectiveLimitMs-usage(ranges))
       const usedMs=usage(ranges),budgetRemainingMs=Math.max(0,effectiveLimitMs-usedMs)
       const serialized=JSON.stringify({day,ranges,bonusMs,redeemedToday})
       if(serialized!==raw)db.setItem(clockKey,serialized)
       // Precedence: parent pause (limit 0) beats cutoff, cutoff beats time-exhausted.
       let lockedReason=null
-      if(limit===0)lockedReason=LOCK_REASONS.parentPaused
-      else if(cutoffReached)lockedReason=LOCK_REASONS.cutoff
-      else if(budgetRemainingMs<=0)lockedReason=LOCK_REASONS.exhausted
+      if(!free){
+        if(limit===0)lockedReason=LOCK_REASONS.parentPaused
+        else if(cutoffReached)lockedReason=LOCK_REASONS.cutoff
+        else if(budgetRemainingMs<=0)lockedReason=LOCK_REASONS.exhausted
+      }
       const locked=!!lockedReason
       // remainingMs is what can actually be played right now (0 while locked);
       // budgetRemainingMs is the unused base+bonus budget even if a lock hides it.
-      const remainingMs=locked?0:Math.min(budgetRemainingMs,cutoffAt-time)
+      // Debug mode reports Infinity so the HUD can read "不限" instead of a countdown.
+      const remainingMs=free?Infinity:(locked?0:Math.min(budgetRemainingMs,cutoffAt-time))
       let redeemReason=null
       if(limit===0)redeemReason=REDEEM_REASONS.parentPaused
       else if(cutoffReached)redeemReason=REDEEM_REASONS.cutoff
@@ -216,10 +223,10 @@ export function createPlayLimit({
       const redeemOptions=redeemReason||usedMs>effectiveLimitMs?[]:
         BONUS_OPTIONS.filter(minutes=>minutes*minute<=extraMs)
       if(!redeemReason&&!redeemOptions.length)redeemReason=REDEEM_REASONS.insufficientTime
-      cursor=started&&shown()&&!paused&&!locked&&remainingMs>0?time:null
+      cursor=!free&&started&&shown()&&!paused&&!locked&&remainingMs>0?time:null
       return {
         day,limit,cutoff,usedMs,bonusMs,effectiveLimitMs,budgetRemainingMs,remainingMs,
-        locked,lockedReason,
+        locked,lockedReason,unlimited:free,
         paused,holds:[...holds],
         allowStarBonus,redeemedToday,canRedeem:!redeemReason,redeemReason,redeemOptions,
         cutoffRemainingMs:cutoff===null?null:Math.max(0,cutoffAt-time),
@@ -229,7 +236,7 @@ export function createPlayLimit({
       cursor=null
       return {
         day,limit:0,cutoff:null,usedMs:0,bonusMs:0,effectiveLimitMs:0,budgetRemainingMs:0,remainingMs:0,
-        locked:true,lockedReason:LOCK_REASONS.storage,
+        locked:true,lockedReason:LOCK_REASONS.storage,unlimited:false,
         paused,holds:[...holds],
         allowStarBonus:false,redeemedToday:false,canRedeem:false,redeemReason:REDEEM_REASONS.storage,redeemOptions:[],
         cutoffRemainingMs:null,hasPin:true,storageOk:false
@@ -324,7 +331,8 @@ export function createPlayLimit({
       bonusMs:state.bonusMs,bonusMinutes:Math.round(state.bonusMs/minute),
       redeemedToday:state.redeemedToday,canRedeem:state.canRedeem,reason:state.redeemReason,
       options:[...BONUS_OPTIONS],redeemOptions:state.redeemOptions,
-      remainingMs:state.remainingMs,lockedReason:state.lockedReason,storageOk:state.storageOk
+      remainingMs:state.remainingMs,lockedReason:state.lockedReason,storageOk:state.storageOk,
+      unlimited:state.unlimited
     }
   }
 
@@ -399,6 +407,8 @@ export function createPlayLimit({
     start(){if(!disposed)started=true;return update()},
     pause(){started=false;return update()},
     snapshot,
+    // Re-read the unlimited() switch without waiting for the next ~1 s tick.
+    update,
     redeemStatus,
     addBonus,
     redeemBonus,

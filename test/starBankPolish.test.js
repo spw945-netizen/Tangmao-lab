@@ -348,8 +348,13 @@ test('confirm.js keeps askFirst backwards compatible and supports the silent opt
   assert.match(confirm, /export function askFirst\(box,prompt,accept,options=\{\}\)\{\n  const speak=options\?\.speak!==false\n/)
 })
 
-test('only the authenticated family panel opens bank settings, with no debug gate', () => {
+test('bank settings and the debug switch both live behind the authenticated family panel', () => {
+  // 旧版 GM 控制台（直接改存档、清空今日时长）仍然不允许存在。
   assert.doesNotMatch(source('main.js') + source('parents.js'), /installGm|onGm|family-gm|clearTodayUsage/)
-  assert.doesNotMatch(source('onboarding.js'), /openBankSettings|starSettings/)
+  // 调试模式是家长后台 PIN 校验之后才出现的开关，引导流程里没有任何入口，
+  // 也不存在自动开启的调用。
+  assert.match(source('parents.js'), /mode==='edit'&&typeof onDebug==='function'/)
+  assert.doesNotMatch(source('onboarding.js'), /openBankSettings|starSettings|onDebug|setDebugMode|debugEnabled/)
+  assert.doesNotMatch(source('main.js'), /setDebugMode\(true\)/)
   assert.equal(source('main.js').match(/starSettings\.open\(/g)?.length, 1)
 })
