@@ -1110,3 +1110,30 @@ const snowIcon=Array.from({length:3},(_,i)=>rot(i*60,
   gleam('M50 20V44',4)
 )).join('')+dot(50,50,9,'milk','49c2eb',3)
 Object.assign(artwork,{snow:snowIcon})
+
+// The balloon clown's icon: three bright balloons on curling strings, the
+// same red, honey and sky bunch he holds on the plaza.
+Object.assign(artwork,{
+  balloon:e(50,30,19,23,'red','b43429',4)+
+    gleam('M38 23 Q40 15 48 13',3.4)+
+    e(28,44,14,17,'honey','c06a1f',3.6)+
+    gleam('M20 40 Q21 34 27 32',2.8)+
+    e(72,44,14,17,'sky','2a6f9b',3.6)+
+    gleam('M64 40 Q65 34 71 32',2.8)+
+    p('M46 51 L50 57 L54 51Z','red','b43429',2.6)+
+    p('M24 59 L28 64 L32 59Z','honey','c06a1f',2.4)+
+    p('M68 59 L72 64 L76 59Z','sky','2a6f9b',2.4)+
+    line('M50 57 Q46 71 52 82 Q55 89 50 95','b98a5c',3)+
+    line('M28 64 Q24 76 32 84 Q36 90 29 95','b98a5c',3)+
+    line('M72 64 Q77 76 69 84 Q65 90 73 95','b98a5c',3)+
+    spark(84,18,.12,'fff797')})
+
+// The sightseeing balloon's icon: a striped envelope over its little wicker
+// basket, in the same candy palette as the envelope it labels.
+Object.assign(artwork,{
+  hotair:e(50,36,26,29,'red','b43429',4)+
+    gleam('M32 27 Q37 15 49 11',4)+
+    line('M40 60 Q44 72 46 75','b98a5c',2.6)+
+    line('M60 60 Q56 72 54 75','b98a5c',2.6)+
+    r(43,75,14,11,3,'b98a5c','94512a',2.6)+
+    spark(74,14,.11,'fff797')})

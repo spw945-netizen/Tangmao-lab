@@ -372,6 +372,10 @@ export function play(name) {
       chirp([720,1180],.09,.07)
       chirp([1320,1760],.068,.038,.05)
       break
+    case 'balloonUp':
+      chime([72,76,79,84,88],.075,.105)
+      chirp([620,930,1240],.16,.07,.03,'triangle')
+      break
     case 'brawlOpen':
       chime([67,71,74],.07,.115)
       chirp([440,660],.11,.07,.04,'triangle')

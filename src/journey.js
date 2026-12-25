@@ -29,10 +29,15 @@ export const places={
   bank:{name:'星光时间银行',icon:'bank',land:starBankLand,point:[22.3,5.1,.6],line:'星光时间银行到啦！点门进去，看看今天的星光任务吧！'},
   mist:{name:'雾桥',icon:'lock',land:[-29.5,-14.9],point:[-25.5,.4,westBridge.z],line:'桥的那头都是雾，等雾散了再来吧。'},
   paper:{name:'纸艺工坊',icon:'paper',land:[14.15,1.9],point:[13.5,1.5,0],line:'纸艺工坊到啦！点小屋的门进去折纸吧！'},
+  balloon:{name:'热气球',icon:'hotair',land:[24.2,0.1],point:[25.3,1.55,-0.1],line:'系留热气球到啦！找售票员买票，绕村庄飞一圈吧！'},
   deep:{name:'海沟',icon:'whale',land:[21.6,9.6],point:[23,.4,8.2],line:'到海沟啦！点下面的深海秘境按钮，潜入海里吧！'}
 }
 export function region(x,z){
   if(Math.hypot(x-spring[0],z-spring[1])<4.1)return 'fountain'
+  // The sightseeing balloon's mooring meadow, in step with balloonRide.js BALLOON_STOP.
+  // Radius 1.8 covers the bigger craft plus the seller at her step away, so the
+  // landing spot west of the ropes and the ground in front of her both read balloon.
+  if(Math.hypot(x-25.3,z+.1)<1.8)return 'balloon'
   if(x< -22&&Math.abs(z-westBridge.z)<2.25)return 'mist'
   if(x<shipyard.right&&z> -5.2)return 'shipyard'
   if(x< -8&&z> -7)return 'harbor'
@@ -56,7 +61,10 @@ export const trees=[
   [-22,-9.97,.79],[-21.21,-13.49,.83],[-22.7,-18.4,1],[-20.59,-20.17,.87],[-18.86,-24.18,.74],
   [21.39,-5.89,.8],[22.44,-9.08,1],[21.93,-12.87,.9],[23.77,-16.74,1.01],[20.94,-19.5,.88],[19.7,-22.78,.95]
 ]
-const disks=[[...gladeSite,1.06],[...appleTree,.93],[...spring,2.13],[deepEntrance[0],deepEntrance[1],1.62],...forestObstacles,...trees,[...mathChest,1.047],[-5.99,-.37,.46],[-.86,-2.64,.46],[-13.96,-1.2,1.38],[10.7,-10.5,1.43],[15.69,-10,.56],[15.0,5.6,1.15],[9.72,3.52,.41],[16.16,.64,.59],[14.67,-25.88,1],[3.54,-25.21,.58],[16.75,-25.04,.6]]
+const disks=[[...gladeSite,1.06],[...appleTree,.93],[...spring,2.13],[deepEntrance[0],deepEntrance[1],1.62],...forestObstacles,...trees,[...mathChest,1.047],[-5.99,-.37,.46],[-.86,-2.64,.46],[-13.96,-1.2,1.38],[10.7,-10.5,1.43],[15.69,-10,.56],[15.0,5.6,1.15],[9.72,3.52,.41],[16.16,.64,.59],[14.67,-25.88,1],[3.54,-25.21,.58],[16.75,-25.04,.6],
+  // The tethered balloon: the wicker basket is a solid prop at the mooring, and the
+  // flight-master is a person, not a doorway. Both stay inside the offer circle.
+  [25.3,-0.1,.9],[25.5,1.1,.5]]
 const blocks=[
  [-7.11,-2,-5.24,-.78],[2.1,7.4,-5.3,-.78],
  [3.94,16.06,-25.4,-16.36],[4.1,5.96,-26.79,-24.42],[2.29,4.2,-23.1,-19.19],[15.85,18.1,-22.94,-16.58],

@@ -14,7 +14,7 @@ export function atlas(s,night=false){
   const find=night?'':button('seekElf',i('elf')+'找绿树叶','seek-elf')
   return '<div class="route atlas-top">'+i('map')+'<b>小岛地图</b>'+find+ib('exit','close','收起地图')+'</div>'+markers+'<div class="you">'+i(canGoOut(s.friends[s.active])?s.active:'player')+'</div>'
 }
-export function floatingControls(s){
+export function floatingControls(s,clownName='小丑'){
   const plants=Object.entries(treeSites).map(([key,site])=>{
     const n=remainingHarvest(s,key)
     return button('gather:'+key,'<span>'+i(key)+' '+n+' / 3</span>','gather-tree '+key,site.label+'，今天还可收 '+n+' 次')
@@ -26,6 +26,7 @@ export function floatingControls(s){
     button('door:bank','<span>'+i('bank')+'星光时间银行</span>','front-door','星光时间银行的门')+
     button('door:paper','<span>'+i('paper')+'纸艺工坊</span>','front-door','纸艺工坊的门')+
     '<button type="button" data-act="elf" class="roaming-elf" aria-label="和绿树叶打招呼" hidden><span>绿树叶</span></button>'+
+    '<button type="button" data-act="clownNpc" class="roaming-clown" aria-label="找'+clownName+'放气球" hidden><span>'+i('balloon')+clownName+'</span></button>'+
     '<button type="button" data-act="wildPk" class="roaming-wild" aria-label="和野生小动物 PK" hidden><span>PK</span></button>'+plants+
     '<div class="region-actions"></div>'
 }
@@ -92,7 +93,7 @@ export function alignDoors(nodes,project,destination){
 }
 // Keep moving characters and tree controls on their actual models as the
 // camera follows the girl. The name and remaining quantity are touchable too.
-export function alignNeighbors(land,project,pos,elf,wild){
+export function alignNeighbors(land,project,pos,elf,wild,clown){
   const scale=project(1,0,0)[0]-project(0,0,0)[0]
   function place(el,x,y,z,w,h){
     const [cx,cy]=project(x,y,z)
@@ -109,6 +110,11 @@ export function alignNeighbors(land,project,pos,elf,wild){
       const [cx,cy]=project(wild.x,wild.top??1.2,wild.z)
       cue.style.cssText='left:'+cx+'px;top:'+(cy-27)+'px'
     }
+  }
+  const clownCue=land.querySelector('.roaming-clown')
+  if(clownCue){
+    clownCue.hidden=!clown
+    if(clown)place(clownCue,clown.x,clown.y+1.55,clown.z,1.9,2.85)
   }
   for(const [id,{tree:[x,z],w,y,h}] of Object.entries(treeSites)){
     const el=land.querySelector('.gather-tree.'+id)

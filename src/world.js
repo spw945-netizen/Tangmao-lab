@@ -27,7 +27,9 @@ import {buildHarbor} from './harbor.js'
 import {buildFarm} from './farm.js'
 import {buildAppleTree} from './appletree.js'
 import {createElf} from './leafelf.js'
-import {createRoamer} from './roaming.js'
+import {createClown} from './clown.js'
+import {BALLOON_STOP,SELLER_SPOT,RIDE_SPAN,balloonSpot,makeBalloon,makeSeller} from './balloonRide.js'
+import {createRoamer,createClownRoamer} from './roaming.js'
 import {buildGlade} from './mushroomGlade.js'
 import {buildForest} from './forest.js'
 import {buildBeach} from './beach.js'
@@ -53,7 +55,9 @@ const targets=[
   ['fishing',-11,.16,6.54,1.49,1.57],['fishing',-7.851,.44,6.94,1.27,1.12],
   ['captain',captainSite[0],1.2,captainSite[1],1.01,1.29],
   ['captain',shipSite[0],1.70,shipSite[1],3.05,2.45],
-  ['mist',-28,1.57,-16.32,.61,.68],['mist',-31.4,.55,-14.95,2.24,2.62]
+  ['mist',-28,1.57,-16.32,.61,.68],['mist',-31.4,.55,-14.95,2.24,2.62],
+  ['balloonWalkNpc',SELLER_SPOT[0],1.15,SELLER_SPOT[1],.95,1.25],
+  ['balloonWalkNpc',BALLOON_STOP[0],2.4,BALLOON_STOP[1],2.3,2.9]
 ]
 // The trench mouth is deliberately not a tap target: walking up to it offers the
 // little 「深海秘境」 action button at the bottom, and only that button asks
@@ -125,6 +129,8 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   const fireflies=buildFireflies(scene)
   const tint=new T.Color()
   let night=false,dark=0,theme='normal'
+  const tmpV=new T.Vector3()
+  const calmMotion=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches
   function setNight(value,immediate=false){
     night=value
     gulls.setNight(night)
@@ -188,6 +194,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   const fountain=buildFountain(scene,...spring),trail=makeTrail(scene)
   let wishing=null
   function startPrayer(done){
+    if(riding)return
     stopTrick()
     move=null
     wishing={at:elapsed,zoom:0,done}
@@ -241,6 +248,70 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
       sailing=cruise(scene,pirate.ship,girl,pet,elapsed,done)
       shadowGirl.visible=shadowDog.visible=ring.visible=false
     }
+  }
+  let riding=null
+  // The sightseeing balloon: walk to the mooring, board, orbit the island, land.
+  function boardBalloon(){
+    stopTrick()
+    move=null
+    const ud=balloonRide.userData
+    ud.girlSlot.add(girl);girl.position.set(0,-.98,0);girl.rotation.set(0,0,0)
+    // The pet never boards: it stays on the meadow and watches the balloon go.
+    if(pet&&accompanies)pet.rotation.y=Math.atan2(BALLOON_STOP[0]-pet.position.x,BALLOON_STOP[1]-pet.position.z)
+    shadowGirl.visible=false;shadowDog.visible=false
+    riding.fly=true
+  }
+  function leaveBalloon(){
+    const ud=balloonRide.userData
+    scene.add(girl)
+    girl.position.set(24.4,floorAt(24.4,0.8),0.8);girl.rotation.set(0,0,0)
+    // The pet kept its waiting spot on the meadow; only the girl re-seats.
+    shadowGirl.visible=true;shadowDog.visible=true
+    balloonRide.position.set(BALLOON_STOP[0],floorAt(BALLOON_STOP[0],BALLOON_STOP[1]),BALLOON_STOP[1])
+    balloonRide.rotation.set(0,balloonSpot(0).yaw,0)
+    balloonShadow.scale.setScalar(1)
+    focusX=24.4;focusZ=0.8;focusY=0
+    const {done}=riding
+    riding=null
+    done?.()
+  }
+  function setBalloonRide(done){
+    if(riding)return false
+    if(play||wishing||sailing||inside||ocean||deepWorld||far||intro||atlas||swimming||digging||fishing)return false
+    const [sx,sz]=BALLOON_STOP
+    // The basket is solid ground-wise: a girl already beside it has no path to
+    // its centre, so she boards straight up instead of re-pathing.
+    const near=Math.hypot(girl.position.x-sx,girl.position.z-sz)<1.35
+    const steps=near?[]:pathTo(girl.position.x,girl.position.z,sx,sz)
+    if(!steps.length&&!near)return false
+    stopTrick()
+    riding={t:0,fly:false,done}
+    goAt=elapsed
+    if(near){boardBalloon();return true}
+    move={steps,arrived:boardBalloon,speed:clamp(Math.hypot(girl.position.x-sx,girl.position.z-sz)/2.15,6,16.5)}
+    ring.position.set(sx,floorAt(sx,sz)+.04,sz)
+    return true
+  }
+  // Tapping the seller or the balloon just strolls the girl to the mooring; the
+  // bottom peek button does the selling, in step with the island-wide cues.
+  function balloonWalk(){
+    if(riding)return false
+    if(play||wishing||sailing||inside||ocean||deepWorld||far||intro||atlas||swimming||digging||fishing)return false
+    const [sx,sz]=BALLOON_STOP
+    const steps=pathTo(girl.position.x,girl.position.z,sx,sz)
+    if(!steps.length)return false
+    stopTrick()
+    goAt=elapsed
+    move={steps,speed:clamp(Math.hypot(girl.position.x-sx,girl.position.z-sz)/2.15,6,16.5)}
+    ring.position.set(sx,floorAt(sx,sz)+.04,sz)
+    return true
+  }
+  // True while the girl stands close enough to the mooring; main.js uses it to
+  // pop the bottom-screen ride button, mirroring the other island cues.
+  function balloonNear(){
+    if(riding||play||wishing||sailing||inside||ocean||deepWorld||far||intro||atlas||swimming||digging||fishing||trick)return false
+    return Math.hypot(girl.position.x-BALLOON_STOP[0],girl.position.z-BALLOON_STOP[1])<2.4
+      ||Math.hypot(girl.position.x-SELLER_SPOT[0],girl.position.z-SELLER_SPOT[1])<2.4
   }
   let appleLeft=3,woodLeft=3
   function updateTrees(a,w){appleLeft=a;woodLeft=w}
@@ -325,6 +396,50 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     elf.userData.update(elapsed,walker.walking&&!wait,greeting<1?greeting:0)
     if(greeting<1&&!move&&!atlas)girl.userData.wave(greeting,Math.sign(x-girl.position.x))
   }
+  // The balloon clown paces a small loop beside the plaza fountain with seven balloons.
+  const clown=createClown(),clownShadow=contact(scene,1.9,1.12,.40)
+  const clownWalker=createClownRoamer()
+  clown.position.set(clownWalker.x,floorAt(clownWalker.x,clownWalker.z),clownWalker.z)
+  clown.rotation.y=.14
+  clownShadow.position.copy(clown.position);clownShadow.position.y+=.022
+  scene.add(clown,clownShadow)
+  // The tethered sightseeing balloon waits at its mooring, seller beside it.
+  const balloonRide=makeBalloon(),balloonShadow=contact(scene,2.77,.82,.34)
+  const seller=makeSeller(),sellerShadow=contact(scene,1.9,1.12,.40)
+  balloonRide.position.set(BALLOON_STOP[0],floorAt(BALLOON_STOP[0],BALLOON_STOP[1]),BALLOON_STOP[1])
+  balloonRide.rotation.y=balloonSpot(0).yaw
+  balloonShadow.position.set(BALLOON_STOP[0],floorAt(BALLOON_STOP[0],BALLOON_STOP[1])+.022,BALLOON_STOP[1])
+  seller.position.set(SELLER_SPOT[0],floorAt(SELLER_SPOT[0],SELLER_SPOT[1]),SELLER_SPOT[1])
+  seller.rotation.y=0 // the flight-master faces the camera
+  sellerShadow.position.copy(seller.position);sellerShadow.position.y+=.022
+  scene.add(balloonRide,seller,sellerShadow)
+  let clownHelloAt=-Infinity
+  let clownWaitUntil=-Infinity
+  function greetClown(){
+    if(inside)return
+    stopTrick();move=null
+    clownHelloAt=elapsed
+  }
+  function approachClown(ready){
+    clownWaitUntil=elapsed+6
+    const cx=clown.position.x,cz=clown.position.z
+    for(const [dx,dz] of[[.85,1.25],[-.85,1.25],[.85,-1.25],[-.85,-1.25]])if(walkable(cx+dx,cz+dz)){moveTo(cx+dx,cz+dz,ready,true);return}
+    moveTo(cx,cz+1.45,ready,true)
+  }
+  function walkClown(dt){
+    const busy=move!==null||play!==null||trick!==null||wishing||fishing||swimming||digging||!!trail.target||inside
+    const near=Math.hypot(girl.position.x-clown.position.x,girl.position.z-clown.position.z)<2.2
+    const wait=busy||near||elapsed<clownWaitUntil
+    if(!wait&&!atlas)clownWalker.update(dt)
+    const {x,z}=clownWalker
+    clown.position.set(x,floorAt(x,z),z)
+    clownShadow.position.copy(clown.position);clownShadow.position.y+=.022
+    const face=wait?Math.atan2(girl.position.x-x,girl.position.z-z):clownWalker.yaw
+    const a=face-clown.rotation.y
+    clown.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*Math.min(1,dt*10)
+    const greeting=(elapsed-clownHelloAt)/3
+    clown.userData.update(elapsed,greeting<1?greeting:0,clownWalker.walking&&!wait)
+  }
   const shadowGirl=contact(scene,1.76,1.048,.41),shadowDog=contact(scene,1.583,.953,.463)
   const ring=mesh(scene,new T.RingGeometry(.21,.262,24),new T.MeshBasicMaterial({color:0xfffbbb,transparent:true,opacity:.8}))
   ring.rotation.x=-Math.PI/2
@@ -349,7 +464,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   let pet,petId,petKey,accompanies=true,move=null,play=null,trick=null,elapsed=0,happyUntil=0,goAt=0
   let mate=null,mateId='',mateShadow=null
   let wild=null,wildShadow=null,wildId='',wildHappyUntil=0
-  let W,H,ww,hh,focusX=0,focusZ=-.615,aspect=1,homeWidth
+  let W,H,ww,hh,focusX=0,focusZ=-.615,focusY=0,aspect=1,homeWidth
   const updateRod=buildRod(scene,girl)
   let fishing=false,school=[],catchIndex=-1,splashAt=0,escaped=false
   function setFishing(enabled,index=-1,miss=false){
@@ -421,6 +536,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   // Worn gear is part of the model cache key: swapping a hat rebuilds the pup.
   const gearKey=e=>{const g=e||{};return (g.hat||'')+','+(g.pack||'')+','+(g.badge||'')}
   function setPet(id,outfit,outside=true,equip=null) {
+    if(riding)return
     accompanies=outside
     far?.showCompanion(outside)
     if(!outside&&trick)stopTrick()
@@ -505,7 +621,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
 
   const trickTime={dog:3,cat:2,bunny:2,fox:2.5,parrot:3.3,penguin:2.6,unicorn:2.6}
   function perform(id){
-    if(!accompanies||trick||play||intro||atlas||swimming||digging||fishing)return false
+    if(!accompanies||trick||play||intro||atlas||swimming||digging||fishing||riding)return false
     move=null
     const start=pet.position.clone(),dx=start.x-girl.position.x,dz=start.z-girl.position.z
     trick={id,start,time:elapsed,yaw:pet.rotation.y,angle:Math.atan2(dx,dz),radius:Math.hypot(dx,dz),zoom:0}
@@ -543,8 +659,8 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   }
   function cameraPose(){
     const distance=Math.max(27,hh*.5*cos/sin+10)
-    camera.position.set(focusX,sin*distance,cos*distance+focusZ)
-    camera.lookAt(focusX,0,focusZ);camera.updateMatrixWorld()
+    camera.position.set(focusX,sin*distance+focusY,cos*distance+focusZ)
+    camera.lookAt(focusX,focusY,focusZ);camera.updateMatrixWorld()
   }
   let pixelRatio
   function resize(){
@@ -563,14 +679,14 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     cameraPose()
   }
   function project(x,y,z){
-    return [( (x-focusX)/ww+.5)*W,(.5+((z-focusZ)*sin-y*cos)/hh)*H]
+    return [( (x-focusX)/ww+.5)*W,(.5+((z-focusZ)*sin-(y-focusY)*cos)/hh)*H]
   }
   function toFloor(x,y){
-    return [(x/W-.5)*ww+focusX,focusZ+(y/H-.5)*hh/sin]
+    return [(x/W-.5)*ww+focusX,focusZ+((y/H-.5)*hh-focusY*cos)/sin]
   }
   function projection(){
     const visitWidth=T.MathUtils.lerp(homeWidth,Math.max(6.1,aspect*5.94),wishing?.zoom||0)
-    const width=atDiver?(aspect>1?Math.max(11.45,aspect*7.15):Math.max(7.4,aspect*12.5)):
+    const width=riding&&riding.fly?Math.max(26,aspect*18.5):atDiver?(aspect>1?Math.max(11.45,aspect*7.15):Math.max(7.4,aspect*12.5)):
       sailing?Math.max(10,aspect*9):trail.target?Math.max(9.66,aspect*8.3):atlas?Math.max(61,aspect*40):fishing?Math.max(7.92,aspect*7.35):swimming?Math.max(11.86,aspect*9.96):digging?Math.max(11.56,aspect*7.79):visitWidth*(1-.31*(trick?.zoom||0))
     if(width!==ww){
       ww=width;hh=ww/aspect
@@ -579,7 +695,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     }
   }
   function moveTo(x,z,arrived=null,fast=false){
-    if(play||intro||fishing||swimming||digging||atlas)return
+    if(play||intro||fishing||swimming||digging||atlas||riding)return
     stopTrick()
     helloAt=-Infinity
     const steps=pathTo(girl.position.x,girl.position.z,x,z)
@@ -600,7 +716,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(pickRay.intersectObject(girl,true).length)return 'girl'
   }
   function input(ev){
-    if(inside||ocean||deepWorld||dive||far||sailing||play||wishing||trail.target||intro||atlas||swimming||digging||fishing)return
+    if(inside||ocean||deepWorld||dive||far||sailing||riding||play||wishing||trail.target||intro||atlas||swimming||digging||fishing)return
     const x=ev.clientX,y=ev.clientY
     function hit(a,b,c,w,h){
       const [u,v]=project(a,b,c)
@@ -608,6 +724,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     }
     if(accompanies&&hit(pet.position.x,pet.position.y+.87,pet.position.z,.83,.971))return onTap('trick',ev)
     if(hit(girl.position.x,1.33,girl.position.z,.762,1.086))return onTap('girl')
+    if(hit(clown.position.x,clown.position.y+1.35,clown.position.z,1.1,1.7))return onTap('clownNpc')
     // Only the visible soil, plants, water and mushroom characters are active.
     pickRay.setFromCamera({x:2*x/W-1,y:1-2*y/H},camera)
     if(pool.hit(pickRay))return onTap('pool')
@@ -775,6 +892,32 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
         return
       }
     }
+    if(riding&&riding.fly){
+      if(mate){mate.visible=mateShadow.visible=false}
+      if(wild){wild.visible=wildShadow.visible=false}
+      if(pet&&pet.visible)pet.userData.update(elapsed,false,elapsed<happyUntil)
+      riding.t+=dt
+      const spot=balloonSpot(riding.t,calmMotion)
+      balloonRide.position.set(spot.x,spot.y,spot.z)
+      balloonRide.rotation.y=spot.yaw
+      balloonRide.rotation.z=spot.tilt
+      balloonRide.userData.update(elapsed,true)
+      balloonRide.userData.lamp.visible=dark>.45
+      balloonShadow.scale.setScalar(clamp(1-spot.y*.03,.3,1))
+      if(riding.t>=RIDE_SPAN){leaveBalloon();projection();cameraPose();renderer.render(scene,camera);return}
+      const bx=balloonRide.position.x,bz=balloonRide.position.z
+      balloonRide.userData.basket.getWorldPosition(tmpV)
+      const k=1-Math.exp(-dt*3.4)
+      focusX+=(bx-focusX)*k;focusZ+=(bz-focusZ)*k
+      focusY+=(tmpV.y+1.45-focusY)*(1-Math.exp(-dt*3.2))
+      projection();cameraPose()
+      fireflies(elapsed,dark,focusX,focusZ,focusY)
+      sun.position.set(focusX-6.8,12.5,focusZ+5);sun.target.position.set(focusX,0,focusZ)
+      snow.setHidden(true);snow.update(dt,elapsed,dark)
+      treeFade(dt,sin,cos,tmpV,null)
+      renderer.render(scene,camera)
+      return
+    }
     const pos=girl.position
     if(move){
       const [x,z]=move.steps[0]
@@ -784,11 +927,18 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
           const cb=move.arrived
           move=null
           cb?.()
+          // boardBalloon flips riding.fly mid-frame: hand the rest of this frame
+          // to the flying branch instead of the ground logic below it.
+          if(riding&&riding.fly){renderer.render(scene,camera);return}
         }
       }
     }else walk(girl,dt,pos.x,pos.z,0,.088)
     if(wishing)animatePrayer()
     walkElf(dt)
+    walkClown(dt)
+    seller.userData.update(elapsed,false)
+    balloonRide.userData.update(elapsed,false)
+    balloonRide.userData.lamp.visible=dark>.45
     gulls(elapsed,dt,pos,elf.visible?elf.position:null)
     fountain.update(elapsed,wishing?.zoom||0,dark)
     ring.visible=!!move
@@ -908,9 +1058,13 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
         const z=orbit?pos.z-2.56:pet.position.z-1.46
         cx+=(x-cx)*trick.zoom;cz+=(z-cz)*trick.zoom
       }
-      if(oldWidth!==ww){focusX=cx;focusZ=cz}
+      const fly=clown.userData.flyingFocus()
+      const flyY=fly?Math.min(fly.y*.62,8.6):0
+      if(fly){cx=fly.x;cz=fly.z}
+      if(oldWidth!==ww){focusX=cx;focusZ=cz;focusY=fly?flyY:0}
       const k=1-Math.exp(-dt*(move?.speed>7?7.9:4.7))
       focusX+=(cx-focusX)*k;focusZ+=(cz-focusZ)*k
+      focusY+=(flyY-focusY)*(1-Math.exp(-dt*5.3))
     }
     const sx=Math.round(focusX*4)/4,sz=Math.round(focusZ*4)/4
     sun.position.set(sx-6.8,12.5,sz+5)
@@ -919,14 +1073,15 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     fireflies(elapsed,dark,focusX,focusZ)
     cameraPose()
     treeFade(dt,sin,cos,pos,accompanies?pet.position:null)
-    onMove(project,pet.position,move!==null||play!==null||trick!==null,elapsed,fishing?swim():null,pos,trail.target?trail.update(elapsed,project):null,elf.visible?elf.position:null)
+    onMove(project,pet.position,move!==null||play!==null||trick!==null,elapsed,fishing?swim():null,pos,trail.target?trail.update(elapsed,project):null,elf.visible?elf.position:null,clown.position)
     renderer.render(scene,camera)
   }
   requestAnimationFrame(frame)
   return {refreshPlayer,setPaused,setNight,setTheme,setPet,setHome,setPaperMate,setWild,clearWild,cheerWild,walkInside:(x,y)=>inside?.walk(x,y),showPet,celebrate,pat,startPlay,petAt:(x,y)=>far?far.petAt(x,y):inside?.petAt(x,y),moveTo,updateGarden,project,setFishing,
     wakeOwl:()=>inside?.wakeOwl?.(),
     nudgeOwl:()=>inside?.nudgeOwl?.(),
-    startPrayer,seekElf,greetElf,updateTrees,actorBehindTree,setSailing,setOcean,setDeep,setDeepCatch:ids=>deepWorld?.setCatchables(ids),
+    startPrayer,seekElf,greetElf,updateTrees,actorBehindTree,setSailing,setBalloonRide,balloonWalk,balloonNear,setOcean,setDeep,setDeepCatch:ids=>deepWorld?.setCatchables(ids),
+    greetClown,approachClown,setClownBalloons:keys=>clown.userData.setBalloons(keys),releaseClownBalloon:(key,done)=>clown.userData.release(key,done),
     startFar,stopFar,walkFar:(x,y)=>far?.walk(x,y),seekStar:()=>far?.findStar(),openBridge:open=>{bridgeOpen=open},
     setTrail(k){trail.stage(k,elapsed)},
     setAtlas(value){atlas=value},
@@ -934,8 +1089,8 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     suit:on=>suit(on),setDive(value){dive=value},setOutfitting(value){atDiver=value},
     skip(){if(intro){openingTime=performance.now()-intro.duration*1000}},
     enter(){if(intro){intro.dispose();intro=null;last=0}},
-    cancelMove(){stopTrick();if(!play)move=null},
+    cancelMove(){if(riding)return;stopTrick();if(!play)move=null},
     get tricking(){return !!trick},
-    wildVisible(){return !!wild&&!swimming&&!fishing&&!digging&&!atlas&&!wishing&&!trail.target&&!trick&&!sailing},
-    get playing(){return !!play||!!wishing}}
+    wildVisible(){return !!wild&&!swimming&&!fishing&&!digging&&!atlas&&!wishing&&!trail.target&&!trick&&!sailing&&!riding},
+    get playing(){return !!play||!!wishing||!!riding}}
 }

@@ -7,6 +7,7 @@ import {createStarBank,validateStarBank} from './starBank.js'
 import {newPaperState,normalizePaper} from './paper.js'
 import {newBrawlState,normalizeBrawl} from './brawl.js'
 import {newDeepState,normalizeDeep} from './deepSea.js'
+import {newBalloonState,normalizeBalloon,syncBalloons} from './balloon.js'
 import {normalizeTheme} from './theme.js'
 
 // Keep the release slot stable across updates. Trial saves stay in their original slot.
@@ -170,6 +171,7 @@ export function newGame(){
     xp:0,xpDay:{date:today(),count:0},
     limit:defaultLimit,daily:newDay(),cropDay:{date:today(),count:0},fishingDay:{date:today(),count:0},
     mushroomDay:{date:today(),count:0},harvestToday:newHarvest(),blessing:{date:'',surprise:''},
+    balloons:newBalloonState(today()),
     pool:{cleared:0,board:null},sand:newSand(),mushroom:newMushroomProgress(),kingdom:newKingdom(),
     active:'chase',residents:['chase'],friends:{chase:member('chase')},
     plots:[{kind:'carrot',end:1},{kind:'berry',end:1},null],
@@ -333,6 +335,7 @@ export function validate(state){
   if(!blessing||Array.isArray(blessing)||(blessing.date!==''&&!validDate(blessing.date))||
     (blessing.surprise!==''&&(!blessing.date||!has(treasureValues,blessing.surprise))))throw Error('祈福记录不完整')
   if(blessing.date!==today())blessing.surprise=''
+  if(!Object.hasOwn(state,'balloons'))state.balloons=newBalloonState()
   if(!Object.hasOwn(state,'harvestToday'))state.harvestToday=newHarvest()
   const harvest=state.harvestToday
   if(!harvest||Array.isArray(harvest)||!validDate(harvest.date)||
@@ -388,6 +391,7 @@ export function validate(state){
   // Imported progress never controls family settings or the local clock.
   state.profile=normalizeProfile(state.profile)
   state.paper=normalizePaper(state.paper)
+  state.balloons=normalizeBalloon(state.balloons)
   state.brawl=normalizeBrawl(state.brawl)
   state.deep=normalizeDeep(state.deep)
   state.theme=normalizeTheme(state.theme)
@@ -731,6 +735,7 @@ function currentDay(s){
   if(s.mushroomDay.date!==date)s.mushroomDay={date,count:0}
   if(s.harvestToday.date!==date)s.harvestToday=newHarvest(date)
   if(s.blessing.date!==date)s.blessing.surprise=''
+  syncBalloons(s,date)
   return s.daily
 }
 function pay(s,source,amount,day=currentDay(s)){

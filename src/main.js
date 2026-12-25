@@ -26,6 +26,7 @@ import './bloomPuzzle.css'
 import {startKingdom} from './kingdomView.js'
 import {canVisitKingdom,startStarHunt,summonGem,canSkill,invitationCost} from './game.js'
 import './toybox.css'
+import './balloon.css'
 import {petTouch} from './petTouch.js'
 import {toyBox,touchLine,sadLine} from './toybox.js'
 import {oceanSpots} from './oceanWorld.js'
@@ -55,6 +56,10 @@ import {paperView,paperPanel} from './paperUI.js'
 import {partners,activePartner,startFold,foldQuestion,checkFoldAnswer,advanceFold,unlockWithCoins,buyMaterial,setActivePartner,rollCraftDrop} from './paper.js'
 import {wildHabitats,wildCritters,encounter,shouldEncounter,findWildSpawn,rollWild,defaultAlly,allyStats,createBattle,startRound,resolveQuiz,finishBattle,wildCueNear} from './brawl.js'
 import {brawlPanel} from './brawlUI.js'
+import {balloonPanel} from './balloonUI.js'
+import {balloonRideView} from './balloonRideUI.js'
+import {ticketBalloon,BALLOON_RIDE} from './balloonRide.js'
+import {balloonByKey,syncBalloons,remainingBalloons,releaseBalloon,resetBalloonDay} from './balloon.js'
 import {createDuel} from './brawlDuel.js'
 import {clockText} from './clock.js'
 import './clock.css'
@@ -77,6 +82,7 @@ let kingdomVisit=null,hunt=0,diving=null
 let s=newGame(),world=null,page='',sub='',read='',q=null,which=0,restore=null,loaded=true
 let foldQ=null,foldFor='',foldAnim=-1,foldStage='ready',foldTimer=0,foldFinish=0
 let wildEncounter=null,wildNextAt=0
+let balloonPick=''
 let brawlWild=null,brawlAlly='',brawlBattle=null,brawlLast=null,brawlFinished=null,brawlBusy=false,brawlTimer=0,brawlDexBack='',brawlFresh=false,brawlQuiz=null,brawlDuel=null,brawlTicker=0,brawlHintUsed=false
 let going=false,toastTimer,waitingSave=false
 let indoors=false,night=false,room='',toDoor='',aisle='food'
@@ -522,6 +528,8 @@ function redraw(){
   land.innerHTML=floatingControls(s)
   land.querySelector('.floater.heart').hidden=true
   world.updateTrees(remainingHarvest(s,'apple'),remainingHarvest(s,'wood'))
+  syncBalloons(s)
+  world.setClownBalloons(remainingBalloons(s))
   world.setPet(s.active,companion().outfit,canGoOut(companion()),companion().equip)
   world.updateGarden(s.plots)
   world.openBridge(playerRank(s).level>=30)
@@ -574,6 +582,20 @@ function restoreBrawlFocus(previous=''){
     return false
   }
   pick('.brawl-actions .gold')||pick('.brawl-option:not(:disabled)')||pick('.brawl-ally')||pick('.brawl-panel header button')
+}
+function restoreBalloonFocus(previous=''){
+  const panel=dialog.querySelector('.balloon-panel')
+  if(!panel)return
+  if(previous){
+    const match=[...panel.querySelectorAll('[data-act]')].find(el=>el.dataset.act===previous)
+    if(match&&!match.disabled&&!match.hidden){match.focus({preventScroll:true});return}
+  }
+  const pick=sel=>{
+    const el=panel.querySelector(sel)
+    if(el&&!el.disabled&&!el.hidden){el.focus({preventScroll:true});return true}
+    return false
+  }
+  pick('.balloon-card.chosen')||pick('.balloon-card:not(:disabled)')||pick('.balloon-go:not(:disabled)')||pick('.balloon-panel header button')
 }
 // The charge bar counts down on its own; the seconds label is a separate node,
 // so the duel clock only ever writes the host element.
@@ -676,6 +698,7 @@ function show(pageName='',section='',speak=true){
   closeToys()
   const current=page
   if(pageName!=='brawl'&&wildEncounter)endWild(Date.now())
+  if(pageName!=='balloon')balloonPick=''
   if(current==='brawl'&&pageName!=='brawl'){
     clearTimeout(brawlTimer);brawlTimer=0
     stopBrawlTicker();brawlDuel?.stop();brawlDuel=null
@@ -768,6 +791,17 @@ function show(pageName='',section='',speak=true){
     say(read)
     return
   }
+  if(page==='balloonride'){
+    action.innerHTML='';world.showPet(null)
+    game.dataset.mode='dialog'
+    const view=balloonRideView(s)
+    dialog.classList.toggle('again',current===page)
+    dialog.innerHTML=view.html
+    read=view.read
+    if(speak)say(read)
+    dialog.querySelector('button:not(:disabled)')?.focus({preventScroll:true})
+    return
+  }
   if(page==='sailing'){
     dialog.innerHTML='';world.showPet(null)
     game.dataset.mode='sailing'
@@ -848,6 +882,21 @@ function show(pageName='',section='',speak=true){
     // show() replaced the whole panel, so the clock has to be re-hooked to the fresh bar
     if(sub==='fight'&&brawlDuel)brawlDuel.attach(dialog.querySelector('.brawl-charge'))
     restoreBrawlFocus(focusAct)
+    read=view.read
+    if(speak)say(read)
+    return
+  }
+  if(page==='balloon'){
+    action.innerHTML='';world.showPet(null)
+    game.dataset.mode='dialog'
+    syncBalloons(s)
+    world.setClownBalloons(remainingBalloons(s))
+    const inDialog=dialog.contains(document.activeElement)
+    const focusAct=inDialog?document.activeElement.closest('[data-act]')?.dataset.act||'':(balloonPick?'balloonPick:'+balloonPick:'')
+    const view=balloonPanel(s,{pick:balloonPick})
+    dialog.classList.toggle('again',current===page)
+    dialog.innerHTML=view.html
+    restoreBalloonFocus(focusAct)
     read=view.read
     if(speak)say(read)
     return
@@ -1111,6 +1160,7 @@ function checkMoods(){
 }
 function bedtime(){
   if(page!=='home'||!sleepUntilMorning(s))return
+  resetBalloonDay(s)
   save()
   sleeping=true
   toast.classList.remove('show')
@@ -1148,7 +1198,7 @@ function alignSignal(project){
   toast.style.setProperty('--signal-y',y+'px')
   toast.style.setProperty('--tail',cx-center+'px')
 }
-function onMove(project,p,moving,t,fish,pos,trailPoint,elf){
+function onMove(project,p,moving,t,fish,pos,trailPoint,elf,clown){
   if(page==='trail'){
     const tap=action.querySelector('.trace-hit')
     tap.hidden=going||!trailPoint
@@ -1179,7 +1229,7 @@ function onMove(project,p,moving,t,fish,pos,trailPoint,elf){
       if(wildNear&&!wildEncounter.cueOn){wildEncounter.cueOn=true;world.cheerWild?.()}
       else if(!wildNear)wildEncounter.cueOn=false
     }
-    alignNeighbors(land,project,pos,elf,wildNear?{x:wildEncounter.x,z:wildEncounter.z,top:wildEncounter.top}:null)
+    alignNeighbors(land,project,pos,elf,wildNear?{x:wildEncounter.x,z:wildEncounter.z,top:wildEncounter.top}:null,clown)
     const [cx,cz]=mathChest
     const book=project(cx,1.82+.083*Math.sin(2.75*t),cz)
     book[1]=Math.min(book[1],project(cx,1,cz)[1]-25)
@@ -1456,7 +1506,7 @@ function run(value,confirmed=false){
   }
   if(act==='trick'||act==='care'){touchPet(k||s.active);return}
   gestures.cancel()
-  if(act!=='count'&&act!=='scoop'&&act!=='pluck'&&act!=='paperFoldNow'&&act!=='wildPk'&&act!=='brawlStart'&&act!=='brawlAnswer')play('tap')
+  if(act!=='count'&&act!=='scoop'&&act!=='pluck'&&act!=='paperFoldNow'&&act!=='wildPk'&&act!=='brawlStart'&&act!=='brawlAnswer'&&act!=='balloonRelease')play('tap')
   if(act==='door'&&restNotice(k)||['mermaid','captain'].includes(act)&&restNotice(act))return
   if(act==='shop'&&restNotice('store'))return
   if(night&&['seekElf','findLeaf','elf','exchange','redeem'].includes(act)){restNotice('elf');return}
@@ -1719,6 +1769,74 @@ function run(value,confirmed=false){
       break
     case 'sail':if(s.ownsShip&&page==='captain')show('sailing');break
     case 'elf':meetElf();break
+    case 'clownNpc':
+      if(!page&&!opening){
+        if(wildEncounter)endWild(Date.now())
+        going=true;toDoor=''
+        world.approachClown(()=>{
+          going=false
+          if(page)return
+          world.greetClown()
+          play('love')
+          show('balloon')
+        })
+      }
+      break
+    case 'balloonPick':{
+      if(page!=='balloon')break
+      if(!balloonByKey(k)||!remainingBalloons(s).includes(k))break
+      balloonPick=k
+      show('balloon','',false)
+      break
+    }
+    case 'balloonWalkNpc':{
+      play('tap')
+      world.balloonWalk()
+      break
+    }
+    case 'balloonRideNpc':{
+      play('tap')
+      show('balloonride')
+      break
+    }
+    case 'balloonRideGo':{
+      if(page!=='balloonride')break
+      if(!ticketBalloon(s)){play('retry');message('金币不够啦，去答题赚金币吧！','coin',2400,'金币不够啦，去答题赚金币吧！');break}
+      commit()
+      show('','',false)
+      if(world.setBalloonRide(()=>{
+        play('collect')
+        message('降落啦！欢迎再来！','hotair',2600,'热气球稳稳落地啦！')
+      }))play('balloonUp')
+      else{
+        s.coins+=BALLOON_RIDE.price
+        commit()
+        show('balloonride')
+        message('现在还不能起飞哦','hotair',2000,'现在还不能起飞哦')
+      }
+      break
+    }
+    case 'balloonRelease':{
+      if(page!=='balloon'||!balloonPick)break
+      const color=balloonPick,info=balloonByKey(color)
+      const res=releaseBalloon(s,color)
+      if(!res.ok){
+        play('retry')
+        balloonPick='';show('balloon','',false)
+        break
+      }
+      balloonPick=''
+      play('balloonUp')
+      world.releaseClownBalloon(color,()=>{
+        burst('balloon',10)
+        world.celebrate()
+        message(info.name+'气球飞上天啦！','balloon',2200,info.name+'气球飞上天啦！')
+        world.setClownBalloons(remainingBalloons(s))
+      })
+      commit()
+      show()
+      break
+    }
     case 'mushrooms':
       if(!page){
         if(wildEncounter)endWild(Date.now())
@@ -2154,15 +2272,26 @@ function tick(){
   diving?.tick()
   checkMoods()
   if(!opening&&loaded&&(s.daily.date!==today()||!s.daily.login)){
+    syncBalloons(s)
+    world.setClownBalloons(remainingBalloons(s))
     if(page==='trail'&&s.blessing.date!==today())show()
     claimLogin()
     kingdomVisit?.newDay()
     if(page==='pets'&&s.active==='unicorn'&&!playingWith)show(page,sub,false)
     if(page==='fishing')q=question(s)
     mini?.refreshHint()
+    if(page==='balloon'){balloonPick='';show('balloon','',false)}
     if(!playingWith&&['math','fishing','cropQuiz','settings','garden','shop','friends','store','rewards','mushrooms','mushroomResult','paperShelf','paperFold','paperFriends','paperShop','deep','brawl'].includes(page))show(page,sub,false)
   }
   if(!opening&&loaded)updatePot(now)
+  // The ride peek parks a fat golden pill at the bottom edge while the girl
+  // strolls close to the balloon seller.
+  if(!opening&&loaded&&!page&&!sleeping&&world){
+    const pk=action.querySelector('.ride-peek')
+    const near=world.balloonNear()
+    if(near&&!pk)action.insertAdjacentHTML('beforeend','<div class="ride-peek">'+button('balloonRideNpc',i('hotair')+'乘坐热气球','ride-go','乘坐热气球')+'</div>')
+    else if(!near&&pk)pk.remove()
+  }
   checkCropTime()
   let ready=false
   for(const el of dialog.querySelectorAll('[data-clock]')){

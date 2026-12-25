@@ -337,3 +337,14 @@ input{display:block;font:inherit;font-size:24px;color:var(--brown);background:#f
 .captain-offer .price{font-size:1em}
 .swimmer:not([style]){visibility:hidden}
 .training .skills+.details{margin-top:16px}
+/* The balloon-ride peek parks a fat golden pill at the bottom edge while the
+   girl strolls up to the seller, mirroring the fishing call on the map. */
+.ride-peek{position:absolute;left:50%;bottom:max(calc(var(--dock)*1.4),13dvh);translate:-50% 0;pointer-events:auto;z-index:5}
+.ride-peek[hidden]{display:none}
+.ride-peek button{display:inline-flex;align-items:center;gap:.5em;padding:.85em 1.5em;border-radius:3em;background:linear-gradient(#fff994,#ffc83e);border-color:#fff9c5;box-shadow:0 5px 0 #e39125,0 7px 1px #89501f66,0 9px 14px #40352538,inset 0 -4px 0 #ffb738,inset 0 3px #fff98a;font-size:clamp(19px,2.6vmin,26px);font-weight:700;color:#6b3d14}
+.ride-peek button svg{width:1.45em;height:1.45em}
+.ride-peek:not([hidden]){animation:ride-peek-pop .3s cubic-bezier(.22,1.2,.36,1)}
+@keyframes ride-peek-pop{from{opacity:0;transform:translateY(10px) scale(.92)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .ride-peek:not([hidden]){animation:none}
+}
