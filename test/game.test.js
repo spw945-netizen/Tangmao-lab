@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   key as saveKey, newGame, validate, buy, adopt, startCooking, finishCooking, cookSeconds, love, feed, garden, digClam,
-  remainingHarvest, gather, names,
+  remainingHarvest, gather, names, equips, equip, equipSlots,
   question, answer, cropLeft, cropQuestion, answerCrop, toys, gear, cost, animals, recipes, crops,
   meals, ingredients, resources, homeLimit, cans, food, foodFullness, hungry, canGoOut,
   playerRank, xpLimit, xpThresholds, xpLeft, addXp, canSkill, useSkill, skillCost, skills,
@@ -474,9 +474,9 @@ test('the shop stacks consumables, allows exact change and rejects unaffordable 
   rejected(s, () => buy(s, 'dogCan'))
 })
 
-test('the shop only sells toys, outfits and one type of canned food per companion', () => {
+test('the shop sells toys, outfits, companion accessories and one kind of can per pet', () => {
   assert.deepEqual(cans, Object.keys(animals).map(id => id + 'Can'))
-  assert.deepEqual(Object.keys(cost).sort(), [...toys, ...gear, ...cans].sort())
+  assert.deepEqual(Object.keys(cost).sort(), [...toys, ...gear, ...cans, ...Object.keys(equips)].sort())
   for (const id of Object.keys(animals)) {
     const can = id + 'Can', s = withCompanion(id,cost[can])
     assert.ok(buy(s, can))
@@ -996,7 +996,12 @@ test('one occupied pot blocks other recipes and credits an overdue meal after of
   rejected(s,()=>startCooking(s,'soup'))
   now+=4*hour
   const restored=reload(s)
-  assert.deepEqual(restored,s)
+  // The three activity counters advance on load, not when cooking was started.
+  assert.deepEqual(restored,{...s,
+    paper:{...s.paper,daily:{date:today(),drops:0}},
+    brawl:{...s.brawl,daily:{date:today(),wins:0}},
+    deep:{...s.deep,day:{date:today(),count:0}}
+  })
   assert.equal(finishCooking(restored),'salad')
   assert.deepEqual(restored.bag,{berry:3,carrot:3,corn:2,clam:2,salad:1})
   const collected=reload(restored)
@@ -1456,4 +1461,81 @@ test('a trimmed Star Bank ledger keeps the full exported save under the original
   assert.ok(Buffer.byteLength(JSON.stringify(verbose.starBank.ledger), 'utf8') <= LEDGER_BYTE_LIMIT)
   assert.ok(saveBytes(verbose) < 80000, `exported save is ${saveBytes(verbose)} bytes, must stay under 80,000`)
   assert.deepEqual(reload(verbose), verbose)
+})
+
+test('all six island friends and their food survive a pre-equipment save upgrade',()=>{
+  const s=newGame()
+  s.coins=10000
+  for(const id of ['dog','cat','bunny','fox','parrot','penguin']){
+    assert.ok(adopt(s,id))
+    assert.ok(buy(s,id+'Can'))
+    delete s.friends[id].equip
+  }
+  s.friends.cat.name='小橘'
+  for(const k of ['paper','brawl','deep','theme','balloons'])delete s[k]
+  const migrated=reload(s)
+  assert.equal(migrated.active,'penguin')
+  assert.deepEqual(migrated.residents,s.residents)
+  assert.deepEqual(migrated.bag,s.bag)
+  assert.deepEqual(Object.keys(migrated.friends),Object.keys(s.friends))
+  for(const [id,pet] of Object.entries(s.friends)){
+    assert.deepEqual(migrated.friends[id],{...pet,equip:{hat:'',pack:'',badge:''}})
+  }
+  assert.deepEqual(reload(migrated),migrated)
+})
+
+test('each wearable is purchased once, tied to one pet and slot, and saved separately',()=>{
+  assert.equal(Object.keys(equips).length,18)
+  for(const [key,{pet,slot,price}] of Object.entries(equips)){
+    const s=withCompanion(pet,price*2+animals.cat.price)
+    rejected(s,()=>equip(s,slot,key))
+    const before=s.coins
+    assert.ok(buy(s,key))
+    assert.equal(s.coins,before-price)
+    rejected(s,()=>buy(s,key))
+    for(const other of Object.keys(equipSlots)){
+      if(other!==slot)rejected(s,()=>equip(s,other,key))
+    }
+    assert.ok(equip(s,slot,key))
+    assert.equal(reload(s).friends[pet].equip[slot],key)
+    const wrong=pet==='dog'?'cat':'dog'
+    assert.ok(adopt(s,wrong))
+    rejected(s,()=>equip(s,slot,key))
+    const bad=structuredClone(s)
+    bad.friends[wrong].equip[slot]=key
+    assert.throws(()=>reload(bad))
+    delete bad.bag[key]
+    assert.throws(()=>reload(bad))
+    assert.ok(adopt(s,pet))
+    assert.ok(equip(s,slot,''))
+    assert.equal(s.friends[pet].equip[slot],'')
+    assert.equal(s.bag[key],1)
+  }
+})
+
+test('wearable models keep the original animated joints and batch their geometry',async()=>{
+  const {createPet}=await import('../src/characters.js')
+  function measure(model){
+    let meshes=0,vertices=0
+    model.traverse(node=>{
+      if(!node.isMesh)return
+      meshes++
+      vertices+=node.geometry.getAttribute('position').count
+      node.geometry.computeBoundingSphere()
+      assert.ok(Number.isFinite(node.geometry.boundingSphere.radius))
+    })
+    for(const progress of [0,.4,1])model.userData.update(1,true,false,progress)
+    model.updateMatrixWorld(true)
+    model.traverse(n=>assert.ok(n.matrixWorld.elements.every(Number.isFinite)))
+    model.traverse(n=>{if(n.isMesh){n.geometry.dispose();n.material.dispose()}})
+    return {meshes,vertices}
+  }
+  for(const id of Object.keys(animals).filter(id=>id!=='unicorn')){
+    const set=Object.fromEntries(Object.entries(equips).filter(([,e])=>e.pet===id).map(([k,e])=>[e.slot,k]))
+    assert.deepEqual(Object.keys(set),Object.keys(equipSlots))
+    const plain=measure(createPet(id,'cape'))
+    const dressed=measure(createPet(id,'cape',null,set))
+    assert.equal(dressed.meshes,plain.meshes)
+    assert.ok(dressed.vertices>plain.vertices)
+  }
 })

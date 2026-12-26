@@ -13,10 +13,12 @@
 //   - 今日任务、成就、流水、可兑换档位一律通过 starBank.js 的查询函数读取
 //     （dailySummary / listAchievements / listLedger / redeemOptions / REDEEM_OPTIONS）；
 //   - 动作名：
-//       任务弹窗 / 任务页：taskStart:<id>、taskFinish:<id>；锁定页：taskCancel、taskFinish:<id>
+//       任务弹窗 / 任务页：taskStart:<id>、taskFinish:<id>、taskSpeak:<id>；锁定页：taskCancel、taskFinish:<id>、taskSpeak:<id>
 //       银行页签/筛选：starBank:tasks|ach-all|ach-todo|ach-done|exchange|ledger
-//       成就确认：starAchieve:<id>；兑换：starRedeem:<5|10|15>；关闭：exit
-//   - 星光视图不再渲染朗读按钮，也不触发任何语音；read 仍照常返回（只作无障碍/测试用途）。
+//       成就确认：starAchieve:<id>、手动朗读：achSpeak:<id>；兑换：starRedeem:<5|10|15>；关闭：exit
+//   - 朗读：欢迎语、今日任务通用介绍、星光成就通用介绍由 main.js 选择性自动播报；
+//     每条具体任务/成就另带手动喇叭（taskSpeak:<id> / achSpeak:<id>），不自动逐条朗读；
+//     read 仍返回完整无障碍描述，autoRead 是允许自动播报的固定引导（无内容时为空）。
 //   - 锁定页不含 exit/close，也不含任何倒计时元素；接线时请在锁定期间屏蔽遮罩点击 / Esc / playClock。
 
 import {i, ib, button, big} from './views.js'
@@ -40,6 +42,11 @@ export const STAR_BANK_TABS = Object.freeze([
   {id: 'exchange', label: '兑换时间', icon: 'clock', action: 'starBank:exchange'},
   {id: 'ledger', label: '星光流水', icon: 'book', action: 'starBank:ledger'}
 ])
+
+// 2026-12-24 语音播报：只有这三句固定引导会自动朗读；具体任务/成就只在点击喇叭时朗读。
+export const STAR_BANK_WELCOME = '欢迎来到星光时间银行！看看今日任务和星光成就吧。家长开启加时后，星光可以兑换游玩时间哦。'
+export const STAR_TASKS_INTRO = '今天的小任务都在这里啦，完成以后请家长确认，就能攒下星光哦！'
+export const STAR_ACHIEVEMENTS_INTRO = '每一份小坚持都会发光，完成成就后请家长确认，就能领到星光奖励啦！'
 
 const SECTION_ALIASES = Object.freeze({
   '': 'tasks', tasks: 'tasks', task: 'tasks', today: 'tasks', owl: 'tasks', bank: 'tasks',
@@ -86,10 +93,11 @@ function resolveDay(day, playState, sb) {
   return localDateKey()
 }
 
-// 分钟数（0..1439）或现成的 "HH:MM" 文字 -> 展示用截止时间；null / undefined = 不限制。
+// 分钟数（0..1440）或现成的 "HH:MM" 文字 -> 展示用截止时间；null / undefined = 不限制。
 function cutoffText(cutoff) {
   if (cutoff === null || cutoff === undefined || cutoff === '') return '不限制'
   if (typeof cutoff === 'number' && Number.isFinite(cutoff)) {
+    if (cutoff === 1440) return '次日 00:00'
     const minutes = Math.max(0, Math.min(1439, Math.round(cutoff)))
     return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0')
   }
@@ -138,6 +146,7 @@ function taskCard(task, index) {
         btn('taskStart:' + esc(id), i('next') + '<span>去完成</span>', 'sb-btn sb-go', '去完成：' + name) +
         btn('taskFinish:' + esc(id), i('check') + '<span>已经做完</span>', 'sb-btn sb-finish', '已经做完：' + name + '，请家长确认') +
       '</div>'
+  const speak = btn('taskSpeak:' + esc(id), i('speak'), 'circle sb-speak', '朗读任务：' + name)
   return '<article class="sb-task-card' + (done ? ' done' : '') + '" role="listitem" data-task-id="' + esc(id) + '"' +
       (done ? ' data-done="true"' : '') + '>' +
     '<div class="sb-task-head">' +
@@ -145,11 +154,31 @@ function taskCard(task, index) {
       '<div class="sb-task-text">' +
         '<h3 class="sb-task-name">' + esc(name) + '</h3>' +
         '<p class="sb-task-desc">' + (desc ? esc(desc) : '完成这个小任务，就能得到星光啦。') + '</p>' +
-        '<div class="sb-task-meta">' + rewardTag(task?.reward, {prefix: '+', label: '完成可得'}) + status + '</div>' +
+        '<div class="sb-task-meta">' + rewardTag(task?.reward, {prefix: '+', label: '完成可得'}) + status + speak + '</div>' +
       '</div>' +
     '</div>' +
     action +
   '</article>'
+}
+
+function spoken(value, fallback = '') {
+  const sentence = text(value).trim() || fallback
+  return sentence && !/[。！？!?…]$/.test(sentence) ? sentence + '。' : sentence
+}
+
+/**
+ * 单条任务的朗读文本（仅手动喇叭使用；使用当前实际任务内容，不放进固定自动引导）。
+ * @param {object} task 今日任务快照
+ * @returns {string}
+ */
+export function taskSpeech(task) {
+  const name = text(task?.name).trim() || '未命名任务'
+  const desc = spoken(task?.desc, '完成这个小任务，就能得到星光啦。')
+  const reward = Math.max(0, intOr(task?.reward, 0))
+  if (task?.done === true) {
+    return name + '。' + desc + '这个任务完成啦，已获得 ' + reward + ' 颗星光。'
+  }
+  return name + '。' + desc + '完成可得 ' + reward + ' 颗星光，做完以后，请家长输入密码确认。'
 }
 
 /**
@@ -174,7 +203,7 @@ function taskSummaryHtml(summary) {
     '<div class="sb-task-progress" role="progressbar" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + done + '" aria-label="今日任务完成进度">' +
       '<span class="sb-pips" aria-hidden="true">' + pips + '</span><b>已完成 ' + done + ' / ' + total + '</b>' +
     '</div>' +
-    '<span class="sb-task-hint">' + (complete ? '今天的小任务都做完啦，真棒！' : '完成以后，请家长输入口令确认。') + '</span>' +
+    '<span class="sb-task-hint">' + (complete ? '今天的小任务都做完啦，真棒！' : '完成以后，请家长输入密码确认。') + '</span>' +
   '</div>'
 }
 
@@ -185,7 +214,7 @@ function tasksRead(s) {
     const name = text(task?.name).trim() || '未命名任务'
     return name + '，' + Math.max(0, intOr(task?.reward, 0)) + ' 颗星光，' + (task?.done === true ? '已做完' : '待完成')
   })
-  const ending = summary.done >= summary.total ? '今天的小任务都做完啦，真棒！' : '完成以后，请家长输入口令确认。'
+  const ending = summary.done >= summary.total ? '今天的小任务都做完啦，真棒！' : '完成以后，请家长输入密码确认。'
   return '今日星光任务，已完成 ' + summary.done + ' / ' + summary.total + '。' + parts.join('；') + '。' + ending
 }
 
@@ -210,7 +239,7 @@ export function starTasksView(s) {
       '</div>' +
     '</div>' +
   '</section>'
-  return {html, read: tasksRead(s)}
+  return {html, read: tasksRead(s), autoRead: summary.tasks.length ? STAR_TASKS_INTRO : ''}
 }
 
 // ---------------------------------------------------------------------------
@@ -241,7 +270,8 @@ function lockMissingView(name) {
         '</div>' +
       '</div>' +
     '</section>',
-    read: '加油呀！' + name + '。这个任务已经不在今天的列表里了，回到任务列表看看吧。'
+    read: '加油呀！' + name + '。这个任务已经不在今天的列表里了，回到任务列表看看吧。',
+    autoRead: ''
   }
 }
 
@@ -265,7 +295,9 @@ export function starTaskLockView(s, taskId) {
       '<div class="sb-lock-owl" aria-hidden="true">' + i('owl') + '</div>' +
       lockCheer(name) +
       '<article class="sb-lock-task">' +
-        '<span class="sb-lock-kicker">' + i('star') + '正在完成的小任务</span>' +
+        '<div class="sb-lock-kicker-row"><span class="sb-lock-kicker">' + i('star') + '正在完成的小任务</span>' +
+          btn('taskSpeak:' + esc(id), i('speak'), 'circle sb-speak', '朗读任务：' + taskName) +
+        '</div>' +
         '<h2 class="sb-lock-name">' + esc(taskName) + '</h2>' +
         '<p class="sb-lock-desc">' + (desc ? esc(desc) : '按自己的节奏，认真完成它吧。') + '</p>' +
         rewardTag(task.reward, {prefix: '+', label: '完成可得'}) +
@@ -277,8 +309,8 @@ export function starTaskLockView(s, taskId) {
       '</div>' +
     '</div>' +
   '</section>'
-  const read = '加油呀！' + name + '。正在完成：' + taskName + '。' + (desc || '') + '做完以后，请家长输入口令确认。'
-  return {html, read}
+  const read = '加油呀！' + name + '。正在完成：' + taskName + '。' + (desc || '') + '做完以后，请家长输入密码确认。'
+  return {html, read, autoRead: ''}
 }
 
 // ---------------------------------------------------------------------------
@@ -319,6 +351,45 @@ function achievementState(a, day) {
     return {key: 'progress', disabled: false, label: '确认一次', icon: 'check', reason: ''}
   }
   return {key: 'ready', disabled: false, label: '确认完成', icon: 'check', reason: ''}
+}
+
+/**
+ * 单条成就的朗读文本（仅手动喇叭使用；使用当前实际成就内容与状态，不放进固定自动引导）。
+ * @param {object} a 成就（含运行记录合并后的字段）
+ * @param {string} [day] 本地日历日 YYYY-M-D，用于判断连续成就「今天已确认」
+ * @returns {string}
+ */
+export function achievementSpeech(a, day) {
+  const name = text(a?.name).trim() || '未命名成就'
+  const desc = spoken(a?.desc, '完成这个成就，就能得到星光奖励。')
+  const reward = Math.max(0, intOr(a?.reward, 0))
+  const parts = [name + '。', desc]
+  if (a?.enabled === false) {
+    parts.push('这个成就已经停用啦。')
+    return parts.join('')
+  }
+  const type = a?.type
+  if (type === 'streak' || type === 'progress') {
+    const target = Math.max(1, intOr(a?.target, 1))
+    const progress = Math.max(0, Math.min(target, intOr(a?.progress, 0)))
+    const repeating = a?.completed === true && a?.repeatable === true && progress === 0
+    if (repeating) parts.push('新一轮，')
+    parts.push(type === 'streak'
+      ? '需要连续坚持 ' + target + ' 天，已坚持 ' + progress + ' 天。'
+      : '需要完成 ' + target + ' 次，已完成 ' + progress + ' 次。')
+  }
+  parts.push('达成奖励 ' + reward + ' 颗星光。')
+  if (a?.completed === true && a?.repeatable !== true) {
+    parts.push('这个成就已经完成啦。')
+  } else if (type === 'streak' && a?.lastConfirmDate === day) {
+    parts.push('今天已经确认过啦。')
+  } else if (a?.completed === true && a?.repeatable === true) {
+    const count = Math.max(0, intOr(a?.completedCount, 0))
+    parts.push(count > 0 ? '已经完成过 ' + count + ' 次，可以再来一轮。' : '可以再来一轮。')
+  } else {
+    parts.push('现在还没有完成。')
+  }
+  return parts.join('')
 }
 
 function achievementKindHtml(a) {
@@ -371,6 +442,7 @@ function achievementCard(a, day) {
     : state.label + '：' + name
   const action = btn('starAchieve:' + esc(id), i(state.icon) + '<span>' + state.label + '</span>',
     'sb-ach-confirm' + (state.disabled ? '' : ' gold'), buttonLabel, state.disabled)
+  const speak = btn('achSpeak:' + esc(id), i('speak'), 'circle sb-speak', '朗读成就：' + name)
   const classes = ['sb-ach-card', 'type-' + (ACH_KIND[a?.type] ? a.type : 'single')]
   if (a?.completed === true) classes.push('completed')
   if (a?.enabled === false) classes.push('off')
@@ -390,7 +462,7 @@ function achievementCard(a, day) {
     achievementProgressHtml(a, day) +
     '<div class="sb-ach-foot">' +
       '<div class="sb-ach-records">' + achievementRecordHtml(a, state) + rewardTag(a?.reward, {prefix: '奖励 +', label: '达成奖励'}) + '</div>' +
-      action +
+      '<div class="sb-ach-actions">' + speak + action + '</div>' +
     '</div>' +
   '</article>'
 }
@@ -419,12 +491,12 @@ function achievementsBody(s, active, day) {
   const read = '星光成就，共 ' + counts.all + ' 个，已完成 ' + counts.done + ' 个，未完成 ' + counts.todo + ' 个。' +
     '当前筛选：' + filterLabel + '，' + items.length + ' 个。' +
     (items.length ? '包括：' + names + '。' : emptyTitle) +
-    '确认成就时，请家长输入口令。'
+    '确认成就时，请家长输入密码。'
   const html = '<p class="sb-ach-lead">共 <b>' + counts.all + '</b> 个成就，已完成 <b>' + counts.done + '</b> 个</p>' +
     '<div class="sb-ach-filters" role="group" aria-label="成就筛选">' + filters + '</div>' +
     grid +
-    '<p class="sb-note">' + i('heart') + '<span>成就每推进一步，都需要家长输入口令确认。连续型成就每天确认一次，漏一天就要重新开始；可重复成就完成后可以再来一轮。</span></p>'
-  return {html, read}
+    '<p class="sb-note">' + i('heart') + '<span>成就每推进一步，都需要家长输入密码确认。连续型成就每天确认一次，漏一天就要重新开始；可重复成就完成后可以再来一轮。</span></p>'
+  return {html, read, autoRead: all.length ? STAR_ACHIEVEMENTS_INTRO : ''}
 }
 
 // ---------------------------------------------------------------------------
@@ -500,7 +572,7 @@ export function exchangeChoices(s, playState) {
   const info = redeemInfo(ps)
   const redeem = redeemOptions(sb)
   const balance = Math.max(0, intOr(redeem.balance, 0))
-  const cutoff = cutoffText(ps ? ps.cutoff : undefined)
+  const cutoff = cutoffText(ps?.effectiveCutoff ?? ps?.cutoff)
   const bonusMinutes = ps && Number.isFinite(Number(ps.bonusMinutes))
     ? Math.max(0, Math.trunc(Number(ps.bonusMinutes)))
     : (ps && Number.isFinite(Number(ps.bonusMs)) ? Math.max(0, Math.round(Number(ps.bonusMs) / 60000)) : 0)
@@ -688,11 +760,13 @@ export function starBankView(s, section, playState, day) {
   const balance = Math.max(0, intOr(sb?.balance, 0))
   let body = ''
   let read = ''
+  let autoRead = ''
   if (active === 'tasks') {
     const summary = dailySummary(sb)
     body = (summary.total ? taskSummaryHtml(summary) : '') + starTaskList(s) +
-      '<p class="sb-note">' + i('owl') + '<span>任务是在爪爪岛以外完成的哦。完成后请家长输入口令确认，就能得到星光啦。</span></p>'
+      '<p class="sb-note">' + i('owl') + '<span>任务是在爪爪岛以外完成的哦。完成后请家长输入密码确认，就能得到星光啦。</span></p>'
     read = '星光时间银行。' + tasksRead(s)
+    autoRead = summary.tasks.length ? STAR_TASKS_INTRO : ''
   } else if (active === 'exchange') {
     const exchange = exchangeBody(s, playState)
     body = exchange.html
@@ -705,6 +779,7 @@ export function starBankView(s, section, playState, day) {
     const achievements = achievementsBody(s, active, date)
     body = achievements.html
     read = achievements.read
+    autoRead = achievements.autoRead || ''
   }
   const panelLabel = active === 'tasks' ? '今日任务'
     : active === 'exchange' ? '兑换时间'
@@ -718,5 +793,5 @@ export function starBankView(s, section, playState, day) {
       '<div class="sb-bank-body" id="sb-bank-body" role="tabpanel" aria-label="' + panelLabel + '">' + body + '</div>' +
     '</div>' +
   '</section>'
-  return {html, read}
+  return {html, read, autoRead}
 }

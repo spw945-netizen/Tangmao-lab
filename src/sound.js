@@ -326,6 +326,57 @@ export function play(name) {
         chirp([989,1218,927],.107,.049,d,'triangle')
       }
       break
+    case 'fold':
+      chirp([760,1380],.088,.082,0,'triangle')
+      chirp([320,1100],.112,.066,.055,'triangle')
+      chirp([1560,1940],.061,.033,.09)
+      break
+    case 'paperLift':
+      chirp([420,920],.105,.06,0,'triangle')
+      chirp([1040,1420],.072,.032,.045)
+      break
+    case 'paperPop':
+      chirp([720,1180],.09,.07)
+      chirp([1320,1760],.068,.038,.05)
+      break
+    case 'balloonUp':
+      chime([72,76,79,84,88],.075,.105)
+      chirp([620,930,1240],.16,.07,.03,'triangle')
+      break
+    case 'brawlOpen':
+      chime([67,71,74],.07,.115)
+      chirp([440,660],.11,.07,.04,'triangle')
+      break
+    case 'brawlMeet':
+      chirp([660,990,880],.12,.095,0,'triangle')
+      chirp([990,1320],.09,.05,.09)
+      break
+    case 'brawlHit':
+      chirp([300,120],.12,.14,0,'triangle')
+      chirp([600,260],.07,.06,.01)
+      break
+    case 'brawlMiss':
+      chirp([520,360,300],.16,.085)
+      break
+    case 'brawlGuard':
+      chime([64,67],.06,.1)
+      chirp([392,523],.13,.06,.03,'triangle')
+      break
+    case 'brawlWin':
+      chime([72,76,79,84,88],.085,.13)
+      chirp([660,880,1100],.18,.06,.1,'triangle')
+      break
+    case 'brawlLose':
+      chime([67,64,60],.11,.095)
+      chirp([420,330],.16,.05,.05)
+      break
+    case 'brawlCounter':
+      chirp([880,1320,1760],.09,.07,0,'triangle')
+      chirp([1760,1180],.07,.04,.07)
+      break
+    case 'brawlTick':
+      chirp([620,520],.05,.045,0,'square')
+      break
   }
 }
 

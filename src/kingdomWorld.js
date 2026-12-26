@@ -610,7 +610,7 @@ function sparks(scene,lights){
 }
 
 // Created on entry only. All GPU allocations belong to the current visit.
-export function makeKingdomWorld(onStar,petId='dog',outfit='none',quest={}){
+export function makeKingdomWorld(onStar,petId='dog',outfit='none',quest={},equip=null){
   const rng=randomSequence(32)
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-10,10,7,-7,.1,95)
   scene.background=new T.Color(0x326081)
@@ -642,7 +642,7 @@ export function makeKingdomWorld(onStar,petId='dog',outfit='none',quest={}){
   island.name='kingdom'
   scene.add(island)
   const girl=character(scene,createPlayer(),-.254,3.216,1.151)
-  const pet=petId===null?null:character(scene,createPet(petId,outfit),1.456,3.407,1.313)
+  const pet=petId===null?null:character(scene,createPet(petId,outfit,null,equip),1.456,3.407,1.313)
   const route=makePaths(ground),twinkle=sparks(scene,lights)
   const marker=mesh(scene,new T.RingGeometry(.288,.374,28),new T.MeshBasicMaterial({color:0xfff8ca}))
   marker.rotation.x=-PI/2

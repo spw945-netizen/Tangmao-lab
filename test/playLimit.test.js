@@ -110,7 +110,8 @@ test('120-minute maximum is enforced without any parent setup, even after a relo
   c.start()
   d.advance(121*min)
   assert.deepEqual(c.snapshot(),{
-    day:'2026-1-10',limit:120,cutoff:null,usedMs:120*min,bonusMs:0,effectiveLimitMs:120*min,
+    day:'2026-1-10',limit:120,cutoff:null,effectiveCutoff:null,usedMs:120*min,bonusMs:0,
+    temporaryMs:0,temporaryMinutes:0,cutoffExtensionMs:0,effectiveLimitMs:120*min,
     budgetRemainingMs:0,remainingMs:0,locked:true,lockedReason:'exhausted',paused:false,holds:[],
     allowStarBonus:false,redeemedToday:false,canRedeem:false,redeemReason:'bonus_disabled',redeemOptions:[],cutoffRemainingMs:null,
     hasPin:false,storageOk:true
@@ -189,7 +190,8 @@ test('midnight uses local calendar boundaries and does not reset a zero budget o
   assert.equal(c.snapshot().usedMs,1100)
   d.advance(2200)
   assert.deepEqual(c.snapshot(),{
-    day:'2027-1-1',limit:22,cutoff:null,usedMs:1300,bonusMs:0,effectiveLimitMs:22*min,
+    day:'2027-1-1',limit:22,cutoff:null,effectiveCutoff:null,usedMs:1300,bonusMs:0,
+    temporaryMs:0,temporaryMinutes:0,cutoffExtensionMs:0,effectiveLimitMs:22*min,
     budgetRemainingMs:22*min-1300,remainingMs:22*min-1300,locked:false,lockedReason:null,paused:false,holds:[],
     allowStarBonus:false,redeemedToday:false,canRedeem:false,redeemReason:'bonus_disabled',redeemOptions:[],
     cutoffRemainingMs:null,hasPin:true,storageOk:true
@@ -463,7 +465,7 @@ test('star bonus adds only today once, never changes the parent limit, and reset
   assert.equal(s.canRedeem,true)
   assert.equal(s.redeemReason,null)
   assert.deepEqual(c.redeemStatus(),{
-    day:'2026-1-10',limit:10,cutoff:null,allowStarBonus:true,bonusMs:0,bonusMinutes:0,
+    day:'2026-1-10',limit:10,cutoff:null,effectiveCutoff:null,allowStarBonus:true,bonusMs:0,bonusMinutes:0,
     redeemedToday:false,canRedeem:true,reason:null,options:[5,10,15],redeemOptions:[5,10,15],
     remainingMs:0,lockedReason:'exhausted',storageOk:true
   })
@@ -494,7 +496,7 @@ test('star bonus adds only today once, never changes the parent limit, and reset
   assert.equal(d.storage.getItem(familyKey),saved) // parent's setting is untouched
   assert.equal(d.storage.getItem(familyKey).includes('"limit":10'),true)
   assert.deepEqual(c.redeemStatus(),{
-    day:'2026-1-10',limit:10,cutoff:null,allowStarBonus:true,bonusMs:10*min,bonusMinutes:10,
+    day:'2026-1-10',limit:10,cutoff:null,effectiveCutoff:null,allowStarBonus:true,bonusMs:10*min,bonusMinutes:10,
     redeemedToday:true,canRedeem:false,reason:'already_redeemed',options:[5,10,15],redeemOptions:[],
     remainingMs:10*min,lockedReason:null,storageOk:true
   })
@@ -999,4 +1001,310 @@ test('disabling star time while a charge is pending refunds the charge',async()=
   assert.equal(stars,10)
   assert.equal(a.snapshot().bonusMs,0)
   assert.equal(a.snapshot().redeemedToday,false)
+})
+
+test('parent temporary time adds 5/10/15 repeatedly without touching limit or star fields',async()=>{
+  const d=device(new Date(2026,0,10,10,0).getTime()),c=d.tab()
+  assert.ok((await c.configure({pin,limit:30,allowStarBonus:true,cutoff:null})).ok)
+  assert.equal((await c.addTemporaryTime(5,{pin})).ok,true)
+  d.advance(2*min)
+  let s=c.snapshot()
+  assert.equal(s.temporaryMs,5*min)
+  assert.equal(s.temporaryMinutes,5)
+  assert.equal(s.effectiveLimitMs,35*min)
+  assert.equal(s.remainingMs,35*min)
+  assert.equal(s.limit,30)
+  assert.equal(s.bonusMs,0)
+  assert.equal(s.redeemedToday,false)
+  assert.equal(s.allowStarBonus,true)
+  assert.equal(s.cutoff,null)
+  assert.equal(s.effectiveCutoff,null)
+  assert.equal((await c.addTemporaryTime(10,{pin})).ok,true)
+  s=c.snapshot()
+  assert.equal(s.temporaryMs,15*min)
+  assert.equal(s.effectiveLimitMs,45*min)
+  assert.equal(s.remainingMs,45*min)
+  const reload=d.tab()
+  assert.equal(reload.snapshot().temporaryMs,15*min)
+  assert.equal(reload.snapshot().remainingMs,45*min)
+  assert.equal(JSON.parse(d.storage.getItem(clockKey)).temporaryMs,15*min)
+  assert.equal(JSON.parse(d.storage.getItem(familyKey)).limit,30)
+  assert.equal((await reload.addTemporaryTime(7,{pin})).ok,false)
+  assert.equal((await reload.addTemporaryTime(15,{pin})).ok,true)
+  reload.start();d.advance(min)
+  assert.equal(reload.snapshot().temporaryMs,30*min)
+  assert.equal(reload.snapshot().limit,30)
+})
+
+test('temporary time and cutoff extension reset at the next local day',async()=>{
+  const d=device(new Date(2026,0,10,23,40).getTime()),c=d.tab()
+  assert.ok((await c.configure({pin,limit:20,cutoff:23*60+50})).ok)
+  assert.equal((await c.addTemporaryTime(10,{pin,extendCutoff:true})).ok,true)
+  let s=c.snapshot()
+  assert.equal(s.temporaryMs,10*min)
+  assert.equal(s.cutoffExtensionMs,10*min)
+  assert.equal(s.cutoff,1430)
+  assert.equal(s.effectiveCutoff,1440)
+  assert.equal(s.remainingMs,20*min)
+  d.advance(20*min)
+  s=c.snapshot()
+  assert.equal(s.day,'2026-1-11')
+  assert.equal(s.temporaryMs,0)
+  assert.equal(s.temporaryMinutes,0)
+  assert.equal(s.cutoffExtensionMs,0)
+  assert.equal(s.cutoff,1430)
+  assert.equal(s.effectiveCutoff,1430)
+  assert.equal(s.limit,20)
+  assert.equal(s.effectiveLimitMs,20*min)
+})
+
+test('temporary time optionally extends today cutoff; unchecked additions still obey it',async()=>{
+  const d=device(new Date(2026,0,10,19,50).getTime()),c=d.tab()
+  assert.ok((await c.configure({pin,limit:30,cutoff:20*60})).ok)
+  let r=await c.addTemporaryTime(10,{pin})
+  assert.equal(r.ok,true)
+  assert.equal(r.extendedCutoff,false)
+  let s=c.snapshot()
+  assert.equal(s.temporaryMs,10*min)
+  assert.equal(s.cutoffExtensionMs,0)
+  assert.equal(s.cutoff,1200)
+  assert.equal(s.effectiveCutoff,1200)
+  assert.equal(s.remainingMs,10*min)
+  r=await c.addTemporaryTime(15,{pin,extendCutoff:true})
+  assert.equal(r.ok,true)
+  assert.equal(r.extendedCutoff,true)
+  s=c.snapshot()
+  assert.equal(s.cutoff,1200)
+  assert.equal(s.cutoffExtensionMs,15*min)
+  assert.equal(s.effectiveCutoff,1215)
+  assert.equal(s.cutoffRemainingMs,25*min)
+  assert.equal(s.remainingMs,25*min)
+  assert.equal(JSON.parse(d.storage.getItem(familyKey)).cutoff,1200)
+  assert.equal(JSON.parse(d.storage.getItem(clockKey)).cutoffExtensionMs,15*min)
+  assert.equal(d.tab().snapshot().effectiveCutoff,1215)
+  d.advance(25*min)
+  assert.equal(c.snapshot().lockedReason,'cutoff')
+  assert.equal((await c.addTemporaryTime(5,{pin,extendCutoff:true})).ok,true)
+  s=c.snapshot()
+  assert.equal(s.effectiveCutoff,1220)
+  assert.equal(s.cutoffExtensionMs,20*min)
+  assert.equal(s.locked,false)
+  assert.equal(s.cutoffRemainingMs,5*min)
+})
+
+test('after cutoff, unchecked temporary time is refused while checked can reopen today',async()=>{
+  const d=device(new Date(2026,0,10,20,5).getTime()),c=d.tab()
+  assert.ok((await c.configure({pin,limit:30,cutoff:20*60})).ok)
+  assert.equal(c.snapshot().lockedReason,'cutoff')
+  let r=await c.addTemporaryTime(5,{pin})
+  assert.equal(r.ok,false)
+  assert.equal(r.code,'cutoff')
+  assert.equal(c.snapshot().temporaryMs,0)
+  r=await c.addTemporaryTime(10,{pin,extendCutoff:true})
+  assert.equal(r.ok,true)
+  assert.equal(r.extendedCutoff,true)
+  const s=c.snapshot()
+  assert.equal(s.effectiveCutoff,1210)
+  assert.equal(s.cutoffExtensionMs,10*min)
+  assert.equal(s.locked,false)
+  assert.equal(s.cutoffRemainingMs,5*min)
+  assert.equal(s.remainingMs,5*min)
+})
+
+test('parent pause blocks temporary time but keeps it after unpausing; storage errors add nothing',async()=>{
+  const d=device(new Date(2026,0,10,10,0).getTime()),c=d.tab()
+  assert.ok((await c.configure({pin,limit:30,cutoff:null})).ok)
+  assert.equal((await c.addTemporaryTime(5,{pin})).ok,true)
+  assert.ok((await c.configure({pin,limit:0})).ok)
+  assert.equal(c.snapshot().lockedReason,'parent_paused')
+  let r=await c.addTemporaryTime(5,{pin})
+  assert.equal(r.ok,false)
+  assert.equal(r.code,'parent_paused')
+  assert.equal(c.snapshot().temporaryMs,5*min)
+  assert.ok((await c.configure({pin,limit:30})).ok)
+  assert.equal(c.snapshot().temporaryMs,5*min)
+  assert.equal(c.snapshot().remainingMs,35*min)
+  const write=d.storage.setItem
+  d.storage.setItem=(k,v)=>{if(k===clockKey)throw Error('quota');write(k,v)}
+  r=await c.addTemporaryTime(10,{pin})
+  d.storage.setItem=write
+  assert.equal(r.ok,false)
+  assert.equal(r.code,'storage')
+  assert.equal(c.snapshot().temporaryMs,5*min)
+  assert.equal(c.snapshot().cutoffExtensionMs,0)
+})
+
+test('temporary time stacks with star bonus and both survive each other\'s writes',async()=>{
+  const d=device(new Date(2026,0,10,10,0).getTime()),c=d.tab()
+  assert.ok((await c.configure({pin,limit:10,allowStarBonus:true,cutoff:null})).ok)
+  assert.equal((await c.addTemporaryTime(5,{pin})).ok,true)
+  assert.equal(c.addBonus(10).ok,true)
+  let s=c.snapshot()
+  assert.equal(s.temporaryMs,5*min)
+  assert.equal(s.bonusMs,10*min)
+  assert.equal(s.redeemedToday,true)
+  assert.equal(s.effectiveLimitMs,25*min)
+  assert.equal(s.remainingMs,25*min)
+  assert.equal((await c.addTemporaryTime(15,{pin})).ok,true)
+  s=c.snapshot()
+  assert.equal(s.temporaryMs,20*min)
+  assert.equal(s.bonusMs,10*min)
+  assert.equal(s.redeemedToday,true)
+  assert.equal(s.effectiveLimitMs,40*min)
+  assert.equal(s.remainingMs,40*min)
+  const clock=JSON.parse(d.storage.getItem(clockKey))
+  assert.equal(clock.temporaryMs,20*min)
+  assert.equal(clock.bonusMs,10*min)
+  assert.equal(clock.redeemedToday,true)
+})
+
+test('temporary time counts against the cutoff window for star exchanges',async()=>{
+  const d=device(new Date(2026,0,10,19,50).getTime()),c=d.tab()
+  assert.ok((await c.configure({pin,limit:5,allowStarBonus:true,cutoff:20*60})).ok)
+  assert.deepEqual(c.snapshot().redeemOptions,[5])
+  assert.equal((await c.addTemporaryTime(5,{pin})).ok,true)
+  const s=c.snapshot()
+  assert.deepEqual(s.redeemOptions,[])
+  assert.equal(s.redeemReason,'insufficient_time')
+  assert.equal(s.canRedeem,false)
+})
+
+test('parent clearTemporaryTime removes today\'s temp budget and cutoff extension for every tab',async()=>{
+  const d=device(new Date(2026,0,10,19,50).getTime()),a=d.tab(),b=d.tab()
+  assert.ok((await a.configure({pin,limit:30,cutoff:20*60})).ok)
+  a.start();d.advance(2*min)
+  assert.equal((await a.addTemporaryTime(10,{pin,extendCutoff:true})).ok,true)
+  let s=a.snapshot()
+  assert.equal(s.temporaryMs,10*min)
+  assert.equal(s.cutoffExtensionMs,10*min)
+  assert.equal(s.effectiveCutoff,1210)
+  assert.equal(s.effectiveLimitMs,40*min)
+  assert.equal(s.usedMs,2*min)
+  // This tab now has the old 10 minutes in memory; it must not write them back after the clear.
+  assert.equal(b.snapshot().temporaryMs,10*min)
+  const result=await a.clearTemporaryTime({pin})
+  assert.equal(result.ok,true)
+  assert.equal(result.clearedMs,10*min)
+  assert.equal(result.clearedExtensionMs,10*min)
+  s=a.snapshot()
+  assert.equal(s.temporaryMs,0)
+  assert.equal(s.temporaryMinutes,0)
+  assert.equal(s.cutoffExtensionMs,0)
+  assert.equal(s.effectiveCutoff,1200)
+  assert.equal(s.effectiveLimitMs,30*min)
+  assert.equal(s.remainingMs,8*min)
+  assert.equal(s.limit,30)
+  assert.equal(s.cutoff,1200)
+  assert.equal(s.usedMs,2*min)
+  const clock=JSON.parse(d.storage.getItem(clockKey))
+  assert.equal(clock.temporaryMs,0)
+  assert.equal(clock.cutoffExtensionMs,0)
+  // The stale tab reads the cleared shared record and does not resurrect the old amount.
+  s=b.snapshot()
+  assert.equal(s.temporaryMs,0)
+  assert.equal(s.cutoffExtensionMs,0)
+  assert.equal(s.effectiveCutoff,1200)
+  assert.equal(s.remainingMs,8*min)
+  // A fresh addition after clearing starts from 0 and is shared both ways.
+  assert.equal((await b.addTemporaryTime(5,{pin})).ok,true)
+  assert.equal(a.snapshot().temporaryMs,5*min)
+  assert.equal(a.snapshot().cutoffExtensionMs,0)
+  assert.equal(b.snapshot().temporaryMs,5*min)
+})
+
+test('clearTemporaryTime preserves star fields and played time, works while paused, and stays atomic',async()=>{
+  const d=device(new Date(2026,0,10,10,0).getTime()),c=d.tab()
+  assert.ok((await c.configure({pin,limit:10,allowStarBonus:true,cutoff:null})).ok)
+  c.start();d.advance(min)
+  assert.equal((await c.addTemporaryTime(5,{pin})).ok,true)
+  assert.equal(c.addBonus(10).ok,true)
+  let s=c.snapshot()
+  assert.equal(s.temporaryMs,5*min)
+  assert.equal(s.bonusMs,10*min)
+  assert.equal(s.redeemedToday,true)
+  assert.equal(s.usedMs,min)
+  assert.ok((await c.configure({pin,limit:0})).ok)
+  assert.equal(c.snapshot().lockedReason,'parent_paused')
+  const cleared=await c.clearTemporaryTime({pin})
+  assert.equal(cleared.ok,true)
+  s=c.snapshot()
+  assert.equal(s.temporaryMs,0)
+  assert.equal(s.cutoffExtensionMs,0)
+  assert.equal(s.bonusMs,10*min)
+  assert.equal(s.redeemedToday,true)
+  assert.equal(s.limit,0)
+  assert.equal(s.lockedReason,'parent_paused')
+  assert.equal(s.usedMs,min)
+  assert.equal(s.effectiveLimitMs,10*min)
+  // Nothing to clear: a friendly no-op error, state untouched.
+  const none=await c.clearTemporaryTime({pin})
+  assert.equal(none.ok,false)
+  assert.equal(none.code,'nothing_to_clear')
+  assert.equal(c.snapshot().temporaryMs,0)
+  // Restore the fixed limit; temp addition and a failed storage write leave the old amount intact.
+  assert.ok((await c.configure({pin,limit:10})).ok)
+  assert.equal((await c.addTemporaryTime(5,{pin})).ok,true)
+  const write=d.storage.setItem
+  d.storage.setItem=(k,v)=>{if(k===clockKey)throw Error('quota');write(k,v)}
+  const failed=await c.clearTemporaryTime({pin})
+  d.storage.setItem=write
+  assert.equal(failed.ok,false)
+  assert.equal(failed.code,'storage')
+  s=c.snapshot()
+  assert.equal(s.temporaryMs,5*min)
+  assert.equal(s.bonusMs,10*min)
+  assert.equal(s.redeemedToday,true)
+  assert.equal(s.usedMs,min)
+  assert.equal((await c.clearTemporaryTime({pin})).ok,true)
+  assert.equal(c.snapshot().temporaryMs,0)
+  assert.equal(c.snapshot().bonusMs,10*min)
+})
+
+test('temporary time requires the current family PIN even in a stale parent panel',async()=>{
+  const d=device(),a=d.tab(),b=d.tab()
+  assert.equal((await a.addTemporaryTime(5,{pin})).code,'unauthorized')
+  assert.equal(a.reset,undefined)
+  assert.ok((await a.configure({pin,limit:30,cutoff:1200})).ok)
+  assert.equal((await a.addTemporaryTime(5)).code,'unauthorized')
+  assert.equal((await a.addTemporaryTime(5,{pin:'8377'})).code,'unauthorized')
+  assert.equal((await a.addTemporaryTime(5,{pin,extendCutoff:'true'})).ok,false)
+  assert.equal(a.snapshot().temporaryMs,0)
+  assert.ok((await a.addTemporaryTime(10,{pin,extendCutoff:true})).ok)
+  assert.ok((await b.configure({pin,newPin:'8377',limit:30})).ok)
+  assert.equal((await a.addTemporaryTime(5,{pin})).code,'unauthorized')
+  assert.equal((await a.clearTemporaryTime({pin})).code,'unauthorized')
+  assert.equal(b.snapshot().temporaryMs,10*min)
+  assert.equal(b.snapshot().effectiveCutoff,1210)
+  assert.ok((await b.clearTemporaryTime({pin:'8377'})).ok)
+  assert.equal(a.snapshot().effectiveCutoff,1200)
+})
+
+test('a temporary add or clear cannot roll into a new day while awaiting approval',async()=>{
+  const d=device(new Date(2026,0,10,23,59,59).getTime()),c=d.tab()
+  assert.ok((await c.configure({pin,limit:20})).ok)
+  const expectedDay=c.snapshot().day
+  const request=c.addTemporaryTime(10,{pin,expectedDay})
+  d.advance(2000)
+  assert.equal((await request).code,'day_changed')
+  assert.equal(c.snapshot().temporaryMs,0)
+  assert.ok((await c.addTemporaryTime(15,{pin})).ok)
+  assert.equal((await c.clearTemporaryTime({pin,expectedDay})).code,'day_changed')
+  assert.equal(c.snapshot().temporaryMs,15*min)
+})
+
+test('clock rejects corrupt temporary records and keeps the duration when only the cutoff is capped',async()=>{
+  const d=device(new Date(2026,0,10,23,40).getTime()),c=d.tab()
+  assert.ok((await c.configure({pin,limit:10,cutoff:1437})).ok)
+  const result=await c.addTemporaryTime(10,{pin,extendCutoff:true})
+  assert.equal(result.ok,true)
+  assert.equal(result.state.effectiveCutoff,1440)
+  assert.equal(result.state.temporaryMinutes,10)
+  assert.equal(c.redeemStatus().effectiveCutoff,1440)
+  const record=JSON.parse(d.storage.getItem(clockKey))
+  for(const invalid of [{temporaryMs:null},{temporaryMs:-5*min},{temporaryMs:5*min,cutoffExtensionMs:10*min},
+      {temporaryMs:'15'},{cutoffExtensionMs:1},{cutoffExtensionMs:5.5*min}]){
+    d.storage.setItem(clockKey,JSON.stringify({...record,...invalid}))
+    assert.equal(c.snapshot().storageOk,false)
+    assert.equal((await c.addTemporaryTime(5,{pin})).code,'storage')
+  }
 })

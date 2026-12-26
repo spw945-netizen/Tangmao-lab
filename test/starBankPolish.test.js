@@ -291,12 +291,28 @@ test('playClock plus is a 44px hit target with a 32px face, focus ring and point
   assert.match(css, /@media\(hover:hover\)\{[^}]*\.play-clock-add:hover:not\(:disabled\)/s)
 })
 
-test('main.js removes star-bank speech but keeps effects, music and non-star read-aloud', () => {
+test('main.js auto-speaks only the star-bank welcome and two intros, plus manual task/achievement speakers', () => {
   const main = source('main.js')
 
-  // 进入银行房间 / 星页面不再自动 say(read)。
-  assert.ok(!main.includes("if(speak&&current!=='bank')say(read)"))
+  // 2026-12-24：进入银行房间自动欢迎；只有任务/成就通用介绍自动读，其余星页面静默。
+  assert.ok(main.includes("STAR_BANK_WELCOME, taskSpeech, achievementSpeech"))
+  assert.ok(main.includes('read=STAR_BANK_WELCOME'))
+  assert.ok(main.includes('let bankWelcomeDone=false'))
+  assert.ok(main.includes("if(page!=='bank'&&room!=='bank')bankWelcomeDone=false"))
+  assert.ok(main.includes("if(speak&&!bankWelcomeDone){say(read);bankWelcomeDone=true}"))
+  assert.ok(main.includes("if(speak&&detail.autoRead)say(detail.autoRead)"))
+  assert.ok(main.includes("if(speak&&(current!=='starBank'||previous!=='tasks')&&detail.autoRead)say(detail.autoRead)"))
+  assert.ok(main.includes("if(speak&&!(current==='starBank'&&previous.startsWith('ach-'))&&detail.autoRead)say(detail.autoRead)"))
+  assert.match(main,/previous\.startsWith\('ach-'\)[\s\S]{1,120}else if\(speak\)\{[^}]*hush\(\)/)
   assert.ok(!/read=detail\.read\s*\n\s*if\(speak\)say\(read\)/.test(main))
+  // 单独点每条任务/成就的喇叭才读；静音时先开声音，再调用对应文本。
+  assert.ok(main.includes("case 'taskSpeak':{"))
+  assert.ok(main.includes("case 'achSpeak':{"))
+  assert.ok(main.includes('say(taskSpeech(task))'))
+  assert.ok(main.includes('say(achievementSpeech(achievement,today()))'))
+  assert.ok(main.includes("if(act!=='taskFinish'&&act!=='taskSpeak')return"), '任务执行页也要允许手动喇叭动作')
+  assert.ok(/case 'taskSpeak':\{[\s\S]*?if\(!s\.sound\)\{s\.sound=true;configureAudio\(s\);commit\(\)\}[\s\S]*?say\(taskSpeech\(task\)\)/.test(main))
+  assert.ok(/case 'achSpeak':\{[\s\S]*?if\(!s\.sound\)\{s\.sound=true;configureAudio\(s\);commit\(\)\}[\s\S]*?say\(achievementSpeech\(achievement,today\(\)\)\)/.test(main))
   // 任务完成 / 成就 / 兑换成功（两处）不再带 voice 参数。
   assert.ok(!main.includes("'任务完成啦，星光 +'"))
   assert.ok(!main.includes("'成就达成啦，星光 +'"))
@@ -312,7 +328,7 @@ test('main.js removes star-bank speech but keeps effects, music and non-star rea
   assert.ok(main.includes("askFirst(askBox,['back','要取消这个任务吗？','取消后会回到今天的任务列表，任务下次还可以重新开始。','取消任务'],()=>run('taskCancel',true),{speak:false})"))
   assert.ok(main.includes("askFirst(askBox,prompt,()=>run(value,true))"))
   assert.ok(main.includes("askFirst(askBox,confirmation(s,act,k,page),()=>run('play:'+k,true))"))
-  // case 'say' 只按星光页面静默（语音审计修复：银行房间内打开设置等非星光页面仍可朗读）。
+  // 旧的通用 say 动作仍不覆盖星光页面（新喇叭走 taskSpeak / achSpeak 专用动作）。
   assert.ok(main.includes("if(['bank','starTasks','taskLock','starBank'].includes(page))break"))
   assert.ok(!main.includes("if(room==='bank'||['bank','starTasks','taskLock','starBank'].includes(page))break"))
   // 音效 / 音乐 / 其它页面朗读保留。

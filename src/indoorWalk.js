@@ -28,6 +28,12 @@ const plans={
   ],
   bank:[
     [-5.75,5.75,.86,3.95]                       // customer floor only: the full-length counter seals the staff side
+  ],
+  paper:[
+    [-3.26,3.44,-.24,4.24],                     // central mat
+    [-5.9,-3.0,-.6,2.4],                        // beside the paper table
+    [-3.0,1.4,-2.8,0],                          // back aisle by the display shelf
+    [3.2,5.9,-.4,4.24]                          // beside the friend shelf and basket
   ]
 }
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))

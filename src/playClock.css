@@ -4,7 +4,7 @@
   position:fixed;
   inset:auto;
   left:var(--left);
-  top:calc(var(--top) + var(--hud) * 1.4);
+  top:calc(var(--top) + var(--hud) * 1.4 + var(--clock-drop));
   z-index:2147483647;
   margin:0;
   padding:0;

@@ -525,6 +525,85 @@ function star(j,x,y,z,r,tilt=0) {
   paint(j,g,0xffbf28,x,y,z,tilt,0,0)
 }
 
+// The six island companions each wear a local motif. Sew the details into
+// the existing head and body batches so walking, flying and rolling animate
+// the accessories without introducing a draw call for each small piece.
+const accessoryColors={
+  dog:[0xf39823,0x99462a],cat:[0x42c7a1,0x087d75],bunny:[0xfa8ca7,0xb8396a],
+  fox:[0xe7593b,0x982944],parrot:[0x49c2f0,0x2072c7],penguin:[0x6074d9,0x333e91]
+}
+
+function petMotif(j,id,x,y,z,size){
+  const motif=joint(j,x,y,z)
+  const light=id==='fox'?honey:cream
+  if(id==='bunny'){
+    daisy(motif,0,0,0,.092,cream)
+  }else if(id==='parrot'){
+    for(const side of [-1,0,1])oval(motif,light,.05*side,side?-.015:.011,0,.049,side?.036:.056,.017)
+  }else if(id==='penguin'){
+    for(let k=0;k<3;k++)oval(motif,light,0,0,0,.014,.093,.01,0,0,k*tau/6)
+  }else if(id==='fox'){
+    for(let k=-2;k<=2;k++){
+      const angle=k*.6
+      oval(motif,light,Math.sin(angle)*.046,Math.cos(angle)*.046-.017,0,.024,.053,.012,0,0,-angle)
+    }
+    oval(motif,light,0,-.05,0,.009,.041,.009)
+  }else if(id==='cat'){
+    for(const side of sides)oval(motif,light,.037*side,.008,0,.033,.065,.013,0,0,-.74*side)
+    oval(motif,light,0,-.042,0,.009,.032,.009)
+  }else{
+    oval(motif,cream,0,-.019,0,.009,.072,.01)
+    oval(motif,cream,0,.062,0,.02,.03,.012)
+    for(const side of sides)for(let k=0;k<2;k++)
+      oval(motif,cream,side*.03,.024-k*.048,0,.016,.034,.013,0,0,-.77*side)
+  }
+  motif.scale.setScalar(size)
+  weld(j,motif)
+}
+
+function dressAccessories(body,head,id,outfit,equip){
+  if(!equip||!accessoryColors[id])return
+  const [tone,shade]=accessoryColors[id]
+  const bird=id==='penguin'||id==='parrot'
+  const suffix=id[0].toUpperCase()+id.slice(1)
+  if(equip.hat==='hat'+suffix){
+    const cap=joint(head,id==='bunny'?0:-.066,.353,id==='bunny'?.125:.068)
+    cap.rotation.set(-.23,0,id==='bunny'?0:.135)
+    // A small beret leaves the ears, parrot's crest and the eyes visible.
+    cap.scale.setScalar(id==='bunny'?.7:id==='dog'?1:.87)
+    oval(cap,shade,0,.006,0,.231,.057,.209)
+    oval(cap,tone,-.008,.052,0,.255,.102,.236)
+    oval(cap,shade,-.039,.142,-.022,.038,.026,.036)
+    oval(cap,shade,.014,.046,.222,.078,.074,.019)
+    petMotif(cap,id,.014,.046,.244,.66)
+    weld(head,cap)
+  }
+  if(equip.pack==='pack'+suffix){
+    const bag=joint(body,0,bird?.43:.532,bird?-.317:-.266)
+    bag.rotation.x=bird?.08:-.75
+    if(outfit==='cape'||outfit==='bee')bag.position.z-=.095
+    for(const side of sides){
+      oval(bag,shade,side*.18,0,0,.069,.145,.11)
+      oval(bag,tone,side*.19,-.016,-.04,.068,.092,.093)
+      oval(bag,cream,side*.217,.008,-.066,.044,.016,.074)
+    }
+    oval(bag,shade,0,-.012,0,.22,.2,.145)
+    oval(bag,tone,0,-.02,-.017,.218,.191,.155)
+    oval(bag,shade,0,.049,-.099,.203,.118,.088)
+    oval(bag,cream,0,-.064,-.178,.043,.039,.017)
+    petMotif(bag,id,0,.063,-.19,.91)
+    weld(body,bag)
+  }
+  if(equip.badge==='badge'+suffix){
+    const y=bird?.39:.302
+    const badge=joint(body,0,y,.347)
+    oval(badge,honey,0,0,0,.101,.101,.022)
+    oval(badge,shade,0,0,.013,.085,.085,.018)
+    petMotif(badge,id,0,0,.033,.73)
+    weld(body,badge)
+  }
+}
+
 function dressPet(body,head,outfit,id) {
   const hasScarf = outfit === 'scarf', cape = outfit === 'cape'
   const band = hasScarf ? 0xf73740 : cape ? 0x459ae7 : outfit === 'bee' ? 0xf9a919 : 0x2eacbc
@@ -686,7 +765,7 @@ function wingFeathers(wing,parrot,c,s) {
   }
 }
 
-function createBird(parrot,outfit,colors){
+function createBird(parrot,outfit,colors,equip){
   const palette=parrot
     ? {fur:0x42d79b,face:0xffeb62,bib:0xfff5a4,sock:0xf18a34}
     : {fur:0x22365e,face:0xfff8e8,bib:0xfff8e8,sock:0xff8d1b}
@@ -721,6 +800,7 @@ function createBird(parrot,outfit,colors){
   const attire=joint(body,0,.066,0)
   dressPet(attire,head,outfit,parrot?'parrot':'penguin')
   weld(body,attire)
+  dressAccessories(body,head,parrot?'parrot':'penguin',outfit,equip)
   // Performance offsets sit on top of the ordinary pose. The root belongs
   // to the island, which steers the flight and supplies the ground height.
   function fly(u,weight){
@@ -1050,8 +1130,8 @@ function puppyRoll(body,head,ears,tail,paws,c,outfit,coat) {
   }
 }
 
-export function createPet(id='dog', outfit='none', colors=null) {
-  if(id==='parrot'||id==='penguin')return createBird(id==='parrot',outfit,colors)
+export function createPet(id='dog', outfit='none', colors=null, equip=null) {
+  if(id==='parrot'||id==='penguin')return createBird(id==='parrot',outfit,colors,equip)
   if(id==='unicorn')return createUnicorn(outfit,colors)
   if (!Object.hasOwn(coats,id)) id='dog'
   const c=colors ? {...coats[id], ...colors} : coats[id]
@@ -1072,6 +1152,7 @@ export function createPet(id='dog', outfit='none', colors=null) {
   }
   const coat=id==='dog' && (outfit==='cape'||outfit==='bee') ? joint(body) : null
   dressPet(coat||body,head,outfit,id)
+  dressAccessories(coat||body,head,id,outfit,equip)
   const rollOver=id==='dog' ? puppyRoll(body,head,ears,tail,paws,c,outfit,coat) : null
   return seal(root,(t,walking,happy,progress) => {
     // The opening scene also uses the fourth argument, as a boolean for smiling.

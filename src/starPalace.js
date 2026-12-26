@@ -422,7 +422,7 @@ function move(body,target,speed,t,dt,rest,happy){
   return moving
 }
 
-export function makeStarPalace(petId='dog',outfit='none',mask=0,onBloom){
+export function makeStarPalace(petId='dog',outfit='none',mask=0,onBloom,equip=null){
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-8,8,5,-5,.1,68)
   scene.background=new T.Color(0x202958)
   const sky=new T.HemisphereLight(0xe8ffff,0xf1b4e2,1.59)
@@ -446,7 +446,7 @@ export function makeStarPalace(petId='dog',outfit='none',mask=0,onBloom){
   const marker=mesh(scene,new T.RingGeometry(.234,.302,28),new T.MeshBasicMaterial({color:cream}))
   marker.rotation.x=-PI/2
   const girl=actor(scene,createPlayer(),-.59,2.52,1.044)
-  const pet=petId===null?null:actor(scene,createPet(petId,outfit),.995,2.731,1.148)
+  const pet=petId===null?null:actor(scene,createPet(petId,outfit,null,equip),.995,2.731,1.148)
   let time=0,happy=-1,width=0,height=0,unit=0,aim=0,edge=0,limit=0
   let target={x:girl.x,z:girl.z},pending=-1,side=1
 

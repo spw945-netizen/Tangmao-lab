@@ -1,9 +1,16 @@
+import {dailyCoins,gamePrize,newDay,dateString,today,awardMiniGame} from './gameRewards.js'
+export {today,awardMiniGame}
 import {normalizeProfile} from './profile.js'
 import {nextQuestion} from './math.js'
 import {mushroomLevels} from './mushroom.js'
 import {freshDive,validDive,seaMenu} from './diving.js'
 import {validBoard,validLegacyBoard,linkLevels,isCleared,findPair} from './link.js'
 import {createStarBank,validateStarBank} from './starBank.js'
+import {newPaperState,normalizePaper} from './paper.js'
+import {newBrawlState,normalizeBrawl} from './brawl.js'
+import {newDeepState,normalizeDeep} from './deepSea.js'
+import {newBalloonState,normalizeBalloon,syncBalloons} from './balloon.js'
+import {normalizeTheme} from './theme.js'
 
 // Keep the release slot stable across updates. Trial saves stay in their original slot.
 export const key='paw-island.community.v1'
@@ -17,6 +24,18 @@ export const animals={
   penguin:{species:'小企鹅',name:'团团',price:90,fav:'fish',voice:'penguin',heartY:1.82},
   unicorn:{species:'彩虹独角兽',name:'彩虹',fav:'apple',voice:'flutter',heartY:2.37}
 }
+// Equipment is cosmetic and remains in the bag while worn. Old pets keep
+// their own identities, skills, cans and any previously selected outfit.
+export const equipSlots={hat:'帽子',pack:'背包',badge:'徽章'}
+export const equips={}
+const sets={dog:'麦穗',cat:'薄荷',bunny:'桃花',fox:'枫叶',parrot:'晴空',penguin:'雪花'}
+for(const [slot,price] of Object.entries({hat:240,pack:330,badge:160})){
+  for(const [pet,motif] of Object.entries(sets)){
+    const key=slot+pet[0].toUpperCase()+pet.slice(1)
+    equips[key]={slot,pet,name:motif+(slot==='hat'?'帽':equipSlots[slot]),price}
+  }
+}
+function emptyEquip(){return {hat:'',pack:'',badge:''}}
 // One draw per completed pit. Integer weights keep even the rarest catch exact.
 const shoreWeights={clam:600,crab:80,moonShell:80,razor:40,kingRazor:5,octopus:1}
 export const ingredients=Object.keys(shoreWeights)
@@ -27,7 +46,9 @@ export const names={
   salad:'果蔬沙拉',soup:'蛤蜊玉米汤',rice:'螃蟹饭团',cake:'月亮小饼',noodles:'蛏子面',royal:'蛏王盛宴',bento:'章鱼便当',
   clam:'蛤蜊',crab:'小螃蟹',moonShell:'月亮贝',razor:'蛏子',kingRazor:'蛏王',octopus:'小章鱼',
   carrot:'胡萝卜',berry:'草莓',corn:'玉米',fish:'小鱼',apple:'苹果',cookie:'饼干',yarn:'毛线',leaf:'叶子',wood:'木头',shell:'贝壳',
-  ball:'皮球',duck:'小黄鸭',frisbee:'飞盘',scarf:'红领巾',bow:'蝴蝶结',bee:'蜜蜂装',flower:'小花冠',cape:'星星斗篷',none:'不穿'}
+  ball:'皮球',duck:'小黄鸭',frisbee:'飞盘',scarf:'红领巾',bow:'蝴蝶结',bee:'蜜蜂装',flower:'小花冠',cape:'星星斗篷',none:'不穿',
+  paper:'卡纸',sticker:'贴纸'}
+for(const [id,e] of Object.entries(equips))names[id]=e.name
 export const crops=['carrot','berry','corn']
 export const snacks=[...crops,'fish','apple','cookie']
 export const cans=Object.keys(animals).map(id=>id+'Can')
@@ -73,6 +94,7 @@ export const cost={
   dogCan:10,catCan:10,bunnyCan:10,foxCan:12,parrotCan:12,penguinCan:12,unicornCan:12,
   ball:260,duck:280,frisbee:300,scarf:950,flower:975,bow:1000,cape:1025,bee:1050
 }
+for(const [id,e] of Object.entries(equips))cost[id]=e.price
 export const levels={plus:'10 以内加法','10':'10 以内加减','20':'20 以内加减','50':'50 以内加减','100':'100 以内加减'}
 export const rewardLimits=[5,10,15]
 export const poolHintPrice=50
@@ -86,7 +108,7 @@ export function buyShip(s){
   s.ownsShip=true
   return true
 }
-const defaultLimit=10, dailyCoins=50, gamePrize=10, prayerPrize=20, bonusEvery=5
+const defaultLimit=10, prayerPrize=20, bonusEvery=5
 const hour=60*60*1000, growthTime=2*hour, cropLimit=5
 const fishingLimit=5
 const harvestLimits={apple:3,wood:3}
@@ -133,13 +155,14 @@ export function useSkill(s,id,now=Date.now()){
   s.friends[id].fullness-=skillCost
   return true
 }
-function member(id){return {name:animals[id].name,affection:25,fullness:80,moodUntil:Date.now()+fullMoodTime,outfit:'none',fed:0,played:0}}
+function member(id){return {name:animals[id].name,affection:25,fullness:80,moodUntil:Date.now()+fullMoodTime,outfit:'none',equip:emptyEquip(),fed:0,played:0}}
 export function newGame(){
   return {
-    profile:null,version:1,rangeVersion:2,morningAt:0,ownsShip:false,reefStars:0,sound:true,music:true,level:'50',coins:0,
+    profile:null,version:1,rangeVersion:2,morningAt:0,ownsShip:false,reefStars:0,sound:true,music:true,theme:'normal',level:'50',coins:0,
     xp:0,xpDay:{date:today(),count:0},
     limit:defaultLimit,daily:newDay(),cropDay:{date:today(),count:0},fishingDay:{date:today(),count:0},
     mushroomDay:{date:today(),count:0},harvestToday:newHarvest(),blessing:{date:'',surprise:''},
+    balloons:newBalloonState(today()),
     pool:{cleared:0,board:null},sand:newSand(),mushroom:newMushroomProgress(),kingdom:newKingdom(),
     active:'dog',residents:['dog'],friends:{dog:member('dog')},
     plots:[{kind:'carrot',end:1},{kind:'berry',end:1},null],
@@ -147,12 +170,14 @@ export function newGame(){
     total:0,first:0,harvests:0,rounds:0,today:'',taken:[],recent:[],
     last:null,
     // 星光时间银行属于孩子数据，随主存档导出/导入；设备本地的兑换/截止/PIN 不在其中。
-    starBank:createStarBank({date:today()})
+    starBank:createStarBank({date:today()}),
+    paper:newPaperState(today()),
+    brawl:newBrawlState(today()),
+    deep:newDeepState(today())
   }
 }
 
 const int=(v,max=9999999)=>Number.isInteger(v)&&v>=0&&v<=max
-function newDay(date=today()){return {date,count:0,login:0,math:0,games:0,freeHint:true}}
 function newHarvest(date=today()){return {date,apple:0,wood:0}}
 function newMushroomProgress(){return {level:1,tickets:0,invitation:false}}
 export const lessonCount=10
@@ -200,14 +225,18 @@ export function validate(state){
     !Array.isArray(state.plots)||state.plots.length!==3||
     !state.plots.every(p=>p===null||(crops.includes(p.kind)&&int(p.end,Date.now()+growthTime)))||
     !state.bag||Array.isArray(state.bag)||typeof state.bag!=='object'||
-    !Object.entries(state.bag).every(([k,v])=>has(names,k)&&int(v))||
+    !Object.entries(state.bag).every(([k,v])=>has(names,k)&&int(v,has(equips,k)?1:9999999))||
     !state.friends?.dog||!state.friends[state.active]||
     !Object.entries(state.friends).every(([id,p])=>has(animals,id)&&typeof p?.name==='string'&&
       /^[\p{L}\p{N}· ]{1,6}$/u.test(p.name)&&int(p.affection)&&int(p.fed)&&int(p.played)&&
       (!Object.hasOwn(p,'xp')||int(p.xp))&&
       (!Object.hasOwn(p,'fullness')||int(p.fullness,100))&&
       (!Object.hasOwn(p,'moodUntil')||int(p.moodUntil,Number.MAX_SAFE_INTEGER))&&
-      (p.outfit==='none'||(gear.includes(p.outfit)&&state.bag[p.outfit])))||
+      (p.outfit==='none'||(gear.includes(p.outfit)&&state.bag[p.outfit]))&&
+      (!Object.hasOwn(p,'equip')||(p.equip&&typeof p.equip==='object'&&!Array.isArray(p.equip)&&
+        Object.keys(p.equip).length===Object.keys(equipSlots).length&&
+        Object.keys(equipSlots).every(slot=>p.equip[slot]===''||
+          (has(equips,p.equip[slot])&&equips[p.equip[slot]].slot===slot&&equips[p.equip[slot]].pet===id&&state.bag[p.equip[slot]])))))||
     !Array.isArray(state.taken)||state.taken.length>2||new Set(state.taken).size!==state.taken.length||
     !state.taken.every(k=>['leaf','wood','shell'].includes(k))||
     state.first>state.total||(state.last!==null&&!expression(state.last))||
@@ -252,6 +281,7 @@ export function validate(state){
     !int(state.xpDay.count,Math.min(xpLimit,state.xp)))throw Error('小岛主的经验记录不完整')
   for(const pet of pets){
     delete pet.xp
+    if(!Object.hasOwn(pet,'equip'))pet.equip=emptyEquip()
     if(!Object.hasOwn(pet,'fullness'))pet.fullness=80
     if(!Object.hasOwn(pet,'moodUntil'))pet.moodUntil=Date.now()+fullMoodTime
   }
@@ -284,6 +314,7 @@ export function validate(state){
   if(!blessing||Array.isArray(blessing)||(blessing.date!==''&&!validDate(blessing.date))||
     (blessing.surprise!==''&&(!blessing.date||!has(treasureValues,blessing.surprise))))throw Error('祈福记录不完整')
   if(blessing.date!==today())blessing.surprise=''
+  if(!Object.hasOwn(state,'balloons'))state.balloons=newBalloonState()
   if(!Object.hasOwn(state,'harvestToday'))state.harvestToday=newHarvest()
   const harvest=state.harvestToday
   if(!harvest||Array.isArray(harvest)||!validDate(harvest.date)||
@@ -338,6 +369,11 @@ export function validate(state){
   else validateStarBank(state.starBank)
   // Imported progress never controls family settings or the local clock.
   state.profile=normalizeProfile(state.profile)
+  state.paper=normalizePaper(state.paper,today())
+  state.balloons=normalizeBalloon(state.balloons)
+  state.brawl=normalizeBrawl(state.brawl,today())
+  state.deep=normalizeDeep(state.deep,today())
+  state.theme=normalizeTheme(state.theme)
   const fields=newGame()
   for(const k of Object.keys(state))if(!Object.hasOwn(fields,k))delete state[k]
   return state
@@ -464,7 +500,7 @@ export function clearPool(s,board){
   const replay=board.level<=s.pool.cleared
   if(!replay&&(board.level!==s.pool.cleared+1||s.pool.board!==board))return null
   board.settled=true
-  const coins=pay(s,'games',gamePrize),xp=addXp(s,10)
+  const coins=awardMiniGame(s),xp=addXp(s,10)
   if(replay)return coins||xp?{coins,xp,yarn:false}:null
   s.pool.cleared=board.level
   s.pool.board=null
@@ -506,13 +542,26 @@ export function digClam(s,id,rng=Math.random){
   s.sand=newSand(round.rounds+1,rng)
   give(s,'shell')
   s.friends[s.active].played++
-  return {kind:'complete',item,shells:1,coins:pay(s,'games',gamePrize),xp:addXp(s,10),yarn:love(s,2)}
+  return {kind:'complete',item,shells:1,coins:awardMiniGame(s),xp:addXp(s,10),yarn:love(s,2)}
 }
 export function give(s,item,n=1){s.bag[item]=(s.bag[item]||0)+n}
 export function buy(s,item){
   if(!Object.hasOwn(cost,item)||s.coins<cost[item])return false
-  if((toys.includes(item)||gear.includes(item))&&s.bag[item])return false
+  if((toys.includes(item)||gear.includes(item)||Object.hasOwn(equips,item))&&s.bag[item])return false
   s.coins-=cost[item];give(s,item)
+  return true
+}
+// Wearing gear never consumes it: the bag keeps the piece, the pet remembers
+// what is on each slot. Only the current companion can be dressed, and only
+// with its own gear. An empty item takes the slot off.
+export function equip(s,slot,item=''){
+  const p=s.friends[s.active]
+  if(!p||!p.equip||typeof slot!=='string'||!Object.hasOwn(equipSlots,slot)||!Object.hasOwn(p.equip,slot))return false
+  if(item===''||item==null){p.equip[slot]='';return true}
+  if(typeof item!=='string'||!Object.hasOwn(equips,item))return false
+  const e=equips[item]
+  if(!e||e.slot!==slot||e.pet!==s.active||!(s.bag[item]>0))return false
+  p.equip[slot]=item
   return true
 }
 export function adopt(s,id){
@@ -666,6 +715,10 @@ function currentDay(s){
   if(s.mushroomDay.date!==date)s.mushroomDay={date,count:0}
   if(s.harvestToday.date!==date)s.harvestToday=newHarvest(date)
   if(s.blessing.date!==date)s.blessing.surprise=''
+  if(s.paper&&s.paper.daily.date!==date)s.paper.daily={date,drops:0}
+  if(s.brawl&&s.brawl.daily.date!==date)s.brawl.daily={date,wins:0}
+  if(s.deep&&s.deep.day.date!==date)s.deep.day={date,count:0}
+  syncBalloons(s,date)
   return s.daily
 }
 function pay(s,source,amount,day=currentDay(s)){
@@ -752,8 +805,3 @@ function mathReward(s){
   if(bonus)give(s,'yarn')
   return {coins,bonus,rewarded:true}
 }
-function dateString(date){
-  return [date.getFullYear(),date.getMonth()+1,date.getDate()].join('-')
-}
-export function today(){return dateString(new Date(Date.now()))}
-

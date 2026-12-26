@@ -111,7 +111,7 @@ export function diveVisit({host,world,s,askBox,save,commit,burst,close,night,mes
         if(closed||night())return
         const p=s.friends[s.active]
         try{
-          sea=explore({host,s,pet:canGoOut(p)?{id:s.active,outfit:p.outfit}:null,save,finish:summary,burst,askBox})
+          sea=explore({host,s,pet:canGoOut(p)?{id:s.active,outfit:p.outfit,equip:p.equip}:null,save,finish:summary,burst,askBox})
           if(!sea){lobby();return}
           tab='sea';world.setDive(sea)
         }catch(err){

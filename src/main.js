@@ -1,3 +1,4 @@
+import {parseAction} from './action.js'
 import {nameOf,islandName,normalizeProfile} from './profile.js'
 import {setAvatar} from './avatar.js'
 import {openAvatarEditor} from './avatarEditor.js'
@@ -26,18 +27,23 @@ import './bloomPuzzle.css'
 import {startKingdom} from './kingdomView.js'
 import {canVisitKingdom,startStarHunt,summonGem,canSkill,invitationCost} from './game.js'
 import './toybox.css'
+import './balloon.css'
 import {petTouch} from './petTouch.js'
 import {toyBox,touchLine,sadLine} from './toybox.js'
 import {oceanSpots} from './oceanWorld.js'
 import {oceanMenu,alignOcean,startReef} from './reefView.js'
+import './deepSea.css'
+import {startDeep,alignDeep} from './deepSeaUI.js'
+import {deepUnlocked,deepSpots} from './deepSea.js'
 import {confirmation,askFirst} from './confirm.js'
 import {gladeLand} from './mushroomGlade.js'
 import {grovePanel,playGrove,exchangeLink} from './mushroomPlay.js'
 import {trailStops} from './starlight.js'
 import {homeView,storeView,libraryView,bankView} from './home.js'
-import {places,treeSites,mathChest} from './journey.js'
+import {places,treeSites,mathChest,region} from './journey.js'
 import {islandTime,closedForNight,sleepUntilMorning,makeNightSignal} from './daylight.js'
 import {lighthouseSite} from './terrain.js'
+import {THEMES} from './theme.js'
 import {scarecrowSite} from './farm.js'
 import {makeHeartCue} from './heart.js'
 import {titleScreen} from './title.js'
@@ -45,13 +51,22 @@ import {atlas,alignMap,alignLand,alignDoors,alignNeighbors,floatingControls} fro
 import {seaside} from './seaside.js'
 import {makeWorld} from './world.js'
 import {play,say,unlockAudio,hush,setMusicScene,configureAudio,playingAudio} from './sound.js'
-import {pray,catchButterfly,treasureValues,sellTreasure,key,animals,names,gear,toys,cans,login,ingredients,gather,remainingHarvest,newGame,validate,buy,adopt,buyShip,startCooking,finishCooking,redeemInvitation,startGroveRound,feed,love,garden,cropLeft,cropQuestion,answerCrop,fishingLeft,answerFishing,question,answer,give,today,waterAll,hint,canGoOut,moodValue,playWithToy,playerRank,addXp,dailyStatus,rewardLimits} from './game.js'
+import {pray,catchButterfly,treasureValues,sellTreasure,key,animals,names,gear,toys,cans,login,ingredients,gather,remainingHarvest,newGame,validate,buy,equip,equipSlots,equips,adopt,buyShip,startCooking,finishCooking,redeemInvitation,startGroveRound,feed,love,garden,cropLeft,cropQuestion,answerCrop,fishingLeft,answerFishing,question,answer,give,today,waterAll,hint,canGoOut,moodValue,playWithToy,playerRank,addXp,dailyStatus,rewardLimits} from './game.js'
 import {i,ib,button,hud,makePanel,growthTime,gardenTip,noCropQuiz,skillSpeech,fishing} from './views.js'
+import {paperView,paperPanel} from './paperUI.js'
+import {partners,activePartner,startFold,foldQuestion,checkFoldAnswer,advanceFold,unlockWithCoins,buyMaterial,setActivePartner,rollCraftDrop} from './paper.js'
+import {wildHabitats,wildCritters,encounter,shouldEncounter,findWildSpawn,rollWild,defaultAlly,allyStats,createBattle,startRound,resolveQuiz,finishBattle,wildCueNear} from './brawl.js'
+import {brawlPanel} from './brawlUI.js'
+import {balloonPanel} from './balloonUI.js'
+import {balloonRideView} from './balloonRideUI.js'
+import {ticketBalloon,BALLOON_RIDE} from './balloonRide.js'
+import {balloonByKey,syncBalloons,remainingBalloons,releaseBalloon,resetBalloonDay} from './balloon.js'
+import {createDuel} from './brawlDuel.js'
 import {clockText} from './clock.js'
 import './clock.css'
 import {saveFile,readProgressFile,replaceProgress,starPayment} from './progress.js'
 import {createPlayClock} from './playClock.js'
-import {starTasksView, starTaskLockView, starBankView, normalizeStarBankSection, exchangeChoices} from './starBankView.js'
+import {starTasksView, starTaskLockView, starBankView, normalizeStarBankSection, exchangeChoices, STAR_BANK_WELCOME, taskSpeech, achievementSpeech} from './starBankView.js'
 import {createStarBankSettings} from './starBankSettings.js'
 import {ensureDay, completeTask, confirmAchievement, listAchievements} from './starBank.js'
 import {askParentPin} from './parentPin.js'
@@ -63,9 +78,14 @@ import './starExchange.css'
 const $=sel=>document.querySelector(sel)
 const game=$('#game'),dialog=$('#dialog'),bar=$('#hud'),action=$('#action'),land=$('#landmarks')
 const toast=$('#toast'),askBox=$('#askFirst'),toybox=$('#toybox')
-let grove=null,groveResult=null,reefAction=null,nextSong=0
+let grove=null,groveResult=null,reefAction=null,deepAction=null,nextSong=0,groveDrop=null
 let kingdomVisit=null,hunt=0,diving=null
 let s=newGame(),world=null,page='',sub='',read='',q=null,which=0,restore=null,loaded=true
+let bankWelcomeDone=false
+let foldQ=null,foldFor='',foldAnim=-1,foldStage='ready',foldTimer=0,foldFinish=0
+let wildEncounter=null,wildNextAt=0
+let balloonPick=''
+let brawlWild=null,brawlAlly='',brawlBattle=null,brawlLast=null,brawlFinished=null,brawlBusy=false,brawlTimer=0,brawlDexBack='',brawlFresh=false,brawlQuiz=null,brawlDuel=null,brawlTicker=0,brawlHintUsed=false
 let going=false,toastTimer,waitingSave=false
 let indoors=false,night=false,room='',toDoor='',aisle='food'
 let heartCue,trailIndex=-1
@@ -142,7 +162,7 @@ function syncLimit(state){
       if(askBox.open)askBox.close()
       if(!opening){
         if(loaded)save()
-        if(grove||mini||page==='reef')show()
+        if(grove||mini||['reef','deep','brawl','paperFold'].includes(page))show()
         heartCue?.pause(performance.now())
       }
       hush()
@@ -492,6 +512,8 @@ function burst(icon='star',count=15,x=innerWidth*.5,y=innerHeight*.49){
     setTimeout(()=>p.remove(),1490)
   }
 }
+const dropNote=drop=>drop?'　'+names[drop.item]+' +1':''
+const dropVoice=drop=>drop?'还找到一张'+names[drop.item]+'！':''
 function save(){
   // A failed read must never turn the temporary starting state into a replacement save.
   if(!loaded)return false
@@ -508,13 +530,150 @@ function redraw(){
   land.innerHTML=floatingControls(s)
   land.querySelector('.floater.heart').hidden=true
   world.updateTrees(remainingHarvest(s,'apple'),remainingHarvest(s,'wood'))
-  world.setPet(s.active,companion().outfit,canGoOut(companion()))
+  syncBalloons(s)
+  world.setClownBalloons(remainingBalloons(s))
+  world.setPet(s.active,companion().outfit,canGoOut(companion()),companion().equip)
+  world.setPaperMate(activePartner(s))
   world.updateGarden(s.plots)
   world.openBridge(playerRank(s).level>=30)
+  world.setTheme(s.theme)
   if(indoors)world.setHome(s,night,room)
 }
 function rememberLevel(){
   lastRank=playerRank(s).level;prevXp=s.xp
+}
+function endWild(now=Date.now(),cooldown=true){
+  wildEncounter=null
+  world?.clearWild()
+  const cue=land.querySelector('.roaming-wild')
+  if(cue)cue.hidden=true
+  if(cooldown)wildNextAt=now+encounter.cooldown
+}
+function updateWild(now,pos,moving){
+  if(wildEncounter){
+    if(now>=wildEncounter.expiresAt)endWild(now)
+    return
+  }
+  if(!loaded||opening||playingWith||askBox.open||world.playing||going||world.tricking)return
+  if(now<wildNextAt||!wildHabitats[region(pos.x,pos.z)]?.length)return
+  // Roaming finds critters faster; waiting around still works, just more slowly.
+  wildNextAt=now+(moving?encounter.every:encounter.idleEvery)
+  if(!shouldEncounter())return
+  const spot=findWildSpawn(pos.x,pos.z)
+  if(!spot)return
+  const wild=rollWild(Math.random,spot.zone)
+  const top=world.setWild(wild.species,spot.x,spot.z)
+  wildEncounter={wild,x:spot.x,z:spot.z,top,expiresAt:now+encounter.stay,cueOn:false}
+  play('brawlMeet')
+  burst('paw',5)
+  const meet=wildCritters[wild.species]?.meet||'冒出来啦！'
+  message(wild.name+meet+'走近它，点 PK 挑战吧','paw',2800,wild.name+meet+'走近它，点 PK 挑战它吧！')
+}
+function restoreBrawlFocus(previous=''){
+  const panel=dialog.querySelector('.brawl-panel')
+  if(!panel)return
+  if(previous){
+    const match=[...panel.querySelectorAll('[data-act]')].find(el=>el.dataset.act===previous)
+    if(match){
+      if(!match.disabled&&!match.hidden)match.focus({preventScroll:true})
+      return
+    }
+  }
+  const pick=sel=>{
+    const el=panel.querySelector(sel)
+    if(el&&!el.disabled&&!el.hidden){el.focus({preventScroll:true});return true}
+    return false
+  }
+  pick('.brawl-actions .gold')||pick('.brawl-option:not(:disabled)')||pick('.brawl-ally')||pick('.brawl-panel header button')
+}
+function restoreBalloonFocus(previous=''){
+  const panel=dialog.querySelector('.balloon-panel')
+  if(!panel)return
+  if(previous){
+    const match=[...panel.querySelectorAll('[data-act]')].find(el=>el.dataset.act===previous)
+    if(match&&!match.disabled&&!match.hidden){match.focus({preventScroll:true});return}
+  }
+  const pick=sel=>{
+    const el=panel.querySelector(sel)
+    if(el&&!el.disabled&&!el.hidden){el.focus({preventScroll:true});return true}
+    return false
+  }
+  pick('.balloon-card.chosen')||pick('.balloon-card:not(:disabled)')||pick('.balloon-go:not(:disabled)')||pick('.balloon-panel header button')
+}
+// The charge bar counts down on its own; the seconds label is a separate node,
+// so the duel clock only ever writes the host element.
+function startBrawlTicker(){
+  clearInterval(brawlTicker)
+  brawlTicker=setInterval(()=>{
+    const el=dialog.querySelector('.brawl-time')
+    if(!el||!brawlDuel)return
+    el.textContent='还剩 '+Math.max(1,Math.ceil(brawlDuel.remaining()/1000))+' 秒'
+  },1000)
+}
+function stopBrawlTicker(){
+  clearInterval(brawlTicker)
+  brawlTicker=0
+}
+function beginBrawlRound(){
+  if(!brawlBattle||brawlBattle.over)return
+  const round=startRound(brawlBattle,s.level||'50')
+  brawlQuiz={question:round.question,elim:[],hintUsed:brawlHintUsed,picked:null}
+  brawlDuel?.stop()
+  // Built before the render and hooked up by show(): the bar node is brand new on
+  // every paint, so the clock must never hold on to an orphan.
+  brawlDuel=createDuel({
+    host:null,limitMs:round.limitMs,
+    // A confirm dialog, a backgrounded tab or the dex must not eat the round.
+    paused:()=>locked||askBox.open||document.hidden||(page==='brawl'&&sub!=='fight'),
+    onPhase:phase=>{
+      if(phase==='urgent')play('brawlTick')
+      if(phase==='locked'&&brawlTimeEl())brawlTimeEl().textContent='时间到'
+    },
+    onExpire:()=>settleBrawl('timeout')
+  })
+  show('brawl','fight',false)
+  brawlDuel.start()
+  startBrawlTicker()
+  const q=round.question
+  say(q.a+(q.op==='+'?' 加 ':' 减 ')+q.b+'，等于几？答对就能抢先出手！')
+}
+function brawlTimeEl(){return dialog.querySelector('.brawl-time')}
+function settleBrawl(outcome){
+  if(!brawlBattle||brawlBattle.over||brawlBusy||!brawlDuel)return
+  const elapsed=Math.min(brawlBattle.limitMs,brawlDuel.elapsed())
+  brawlDuel.stop();brawlDuel=null
+  stopBrawlTicker()
+  hush()
+  const res=resolveQuiz(brawlBattle,{outcome,elapsedMs:elapsed})
+  if(!res.ok)return
+  brawlLast=res;brawlBusy=true
+  const kinds=res.events.map(e=>e.kind)
+  if(kinds.includes('counter'))play('brawlCounter')
+  if(kinds.includes('hit')||kinds.includes('crit'))play('brawlHit')
+  else if(kinds.includes('guard'))play('brawlGuard')
+  if(outcome==='timeout')play('retry')
+  // The timer itself is aria-live="off" so it cannot shout every second, which means the
+  // timeout has to be spoken here or a screen reader never learns why the blow landed.
+  say(outcome==='timeout'?['时间到！'].concat(res.events.map(e=>e.text)):res.events.map(e=>e.text))
+  if(res.over){
+    const fin=finishBattle(s,brawlBattle)
+    brawlFinished=fin.ok?fin:null
+    if(fin.ok){
+      const gained=addXp(s,fin.xp)
+      if(gained<fin.xp){fin.xp=gained;fin.xpCapped=true}
+    }
+    commit()
+    play(res.winner==='ally'?'brawlWin':'brawlLose')
+    if(res.winner==='ally')burst('star',12)
+  }
+  show('brawl','fight',false)
+  clearTimeout(brawlTimer)
+  brawlTimer=setTimeout(()=>{
+    brawlBusy=false
+    if(page!=='brawl'||sub!=='fight')return
+    if(brawlBattle?.over){show('brawl','result');return}
+    beginBrawlRound()
+  },res.over?900:1600)
 }
 function commit(prelude){
   const {level,xp}=playerRank(s),gained=xp-prevXp,up=level>lastRank
@@ -541,6 +700,16 @@ function show(pageName='',section='',speak=true){
   gestures.cancel()
   closeToys()
   const current=page
+  const currentSub=sub
+  if(pageName!=='brawl'&&wildEncounter)endWild(Date.now())
+  if(pageName!=='balloon')balloonPick=''
+  if(current==='brawl'&&pageName!=='brawl'){
+    clearTimeout(brawlTimer);brawlTimer=0
+    stopBrawlTicker();brawlDuel?.stop();brawlDuel=null
+    const hadBattle=!!brawlWild||!!brawlBattle
+    brawlWild=null;brawlAlly='';brawlBattle=null;brawlLast=null;brawlFinished=null;brawlBusy=false;brawlDexBack='';brawlFresh=false;brawlQuiz=null;brawlHintUsed=false
+    if(hadBattle)wildNextAt=Date.now()+encounter.cooldown
+  }
   if(diving){diving.dispose();diving=null}
   if(current==='far'){
     kingdomVisit?.dispose()
@@ -548,10 +717,17 @@ function show(pageName='',section='',speak=true){
     world.stopFar()
   }
   if(current==='sailing')world.setSailing(null)
+  if(current==='deep'&&pageName!=='deep'){deepAction=null;world.setDeep(false)}
   if(current==='trail'){world.setTrail(-1);trailIndex=-1}
   if(current!==pageName)hush()
   page=pageName
+  clearTimeout(foldTimer)
+  clearTimeout(foldFinish)
+  if(page!=='paperFold')foldStage='ready'
   if(!page||['dig','pool','map','fishing'].includes(page))room=''
+  // Welcome is once per bank-room visit: leaving the bank context resets it;
+  // opening/closing task, achievement, settings or parent panels does not.
+  if(page!=='bank'&&room!=='bank')bankWelcomeDone=false
   toDoor=''
   indoors=!!room
   setMusicScene(page==='far'||!indoors?'island':room)
@@ -569,8 +745,10 @@ function show(pageName='',section='',speak=true){
   const reel=page==='fishing'&&q?.done&&current===page
   world.setFishing(page==='fishing',reel?q.options.indexOf(q.reward?.miss?q.tried[0]:q.answer):-1,!!q?.reward?.miss)
   reefAction=null
+  deepAction=null
   const sea=page==='ocean'||page==='reef'
   world.setOcean(sea?Number(sub): -1)
+  world.setDeep(page==='deep')
   world.setHome(indoors?s:null,night,room)
   if(page==='diving'){
     game.dataset.mode='diving'
@@ -587,6 +765,12 @@ function show(pageName='',section='',speak=true){
       read='欢迎来到海底世界！点一下喜欢的地方，来解开谜题吧！'
       if(speak)say(current==='reef'?'返回海底地图，选一个喜欢的地方吧！':read)
     }else reefAction=startReef(Number(sub),action,s,()=>{addXp(s,10);commit()},burst)
+    return
+  }
+  if(page==='deep'){
+    dialog.innerHTML='';world.showPet(null)
+    game.dataset.mode='deep'
+    deepAction=startDeep(action,s,{commit,burst,speak,onSpawn:ids=>world.setDeepCatch(ids)})
     return
   }
   if(page==='far'){
@@ -608,10 +792,22 @@ function show(pageName='',section='',speak=true){
       seek.innerHTML=i(all?'check':'star')+(all?'找齐啦！':'找星星 '+count+' / 3')
       seek.disabled=all
       play(all?'correct':'collect')
-      message(all?'星星找齐啦！':'星星 '+count+' / 3','star',1900,all?'三颗小星星都找到了！':'找到小星星啦！')
+      const drop=all?rollCraftDrop(s,'expedition'):null
+      message(all?'星星找齐啦！'+dropNote(drop):'星星 '+count+' / 3','star',drop?2700:1900,all?'三颗小星星都找到了！'+dropVoice(drop):'找到小星星啦！')
       if(all){addXp(s,10);commit();burst('star',17)}
     })
     say(read)
+    return
+  }
+  if(page==='balloonride'){
+    action.innerHTML='';world.showPet(null)
+    game.dataset.mode='dialog'
+    const view=balloonRideView(s)
+    dialog.classList.toggle('again',current===page)
+    dialog.innerHTML=view.html
+    read=view.read
+    if(speak)say(read)
+    dialog.querySelector('button:not(:disabled)')?.focus({preventScroll:true})
     return
   }
   if(page==='sailing'){
@@ -629,8 +825,8 @@ function show(pageName='',section='',speak=true){
     dialog.innerHTML='';world.showPet(null)
     game.dataset.mode='home'
     action.innerHTML=bankView()
-    read='欢迎来到星光时间银行！摸一摸星羽，或看看任务摆台、成就书和星光流水吧。'
-    // 星光时间银行相关页面一律不自动朗读（保留 read 文本，供无障碍 / 测试使用）。
+    read=STAR_BANK_WELCOME
+    if(speak&&!bankWelcomeDone){say(read);bankWelcomeDone=true}
     return
   }
   if(['starTasks','taskLock','starBank'].includes(page)){
@@ -641,6 +837,21 @@ function show(pageName='',section='',speak=true){
     action.innerHTML=''
     game.dataset.mode='dialog'
     read=detail.read
+    // 只有欢迎语、今日任务通用介绍、星光成就通用介绍自动播放；具体任务与成就只由喇叭手动触发。
+    if(page==='starTasks'){
+      if(speak&&detail.autoRead)say(detail.autoRead)
+    }else if(page==='starBank'){
+      const section=normalizeStarBankSection(sub)
+      const previous=current==='starBank'?normalizeStarBankSection(currentSub):''
+      if(section==='tasks'){
+        if(speak&&(current!=='starBank'||previous!=='tasks')&&detail.autoRead)say(detail.autoRead)
+      }else if(section.startsWith('ach-')){
+        if(speak&&!(current==='starBank'&&previous.startsWith('ach-'))&&detail.autoRead)say(detail.autoRead)
+      }else if(speak){
+        // 兑换时间 / 星光流水保持静默，并停掉从上一页签带过来的朗读。
+        hush()
+      }
+    }
     return
   }
   if(page==='library'){
@@ -660,6 +871,14 @@ function show(pageName='',section='',speak=true){
     if(speak&&current!=='shop')say('欢迎光临！点机器人，看看有什么好东西吧！')
     return
   }
+  if(page==='paper'){
+    dialog.innerHTML='';world.showPet(null)
+    game.dataset.mode='home'
+    action.innerHTML=paperView(s)
+    if(speak&&!['paperShelf','paperFold','paperFriends','paperShop'].includes(current))
+      say(nameOf(s)+'，欢迎来纸艺工坊！点图纸桌开始折纸吧！')
+    return
+  }
   if(page==='home'){
     dialog.innerHTML='';world.showPet(null)
     game.dataset.mode='home'
@@ -669,22 +888,66 @@ function show(pageName='',section='',speak=true){
     }
     return
   }
+  if(page==='brawl'){
+    action.innerHTML='';world.showPet(null)
+    game.dataset.mode='dialog'
+    if(sub!=='dex'){
+      if(!brawlWild){page='';sub='';dialog.innerHTML='';game.dataset.mode='island';return}
+      if(sub==='fight'&&!brawlBattle)sub='pick'
+      if(sub==='result'&&!brawlFinished)sub='pick'
+    }
+    const inDialog=dialog.contains(document.activeElement)
+    const focusAct=inDialog?document.activeElement.closest('[data-act]')?.dataset.act||'':''
+    const view=brawlPanel(s,{stage:sub,wild:brawlWild,allyId:brawlAlly,battle:brawlBattle,last:brawlLast,finished:brawlFinished,busy:brawlBusy||sub==='fight'&&!brawlDuel,dexBack:brawlDexBack,animatePick:brawlFresh,quiz:brawlQuiz})
+    brawlFresh=false
+    dialog.classList.toggle('again',current===page)
+    dialog.innerHTML=view.html
+    // show() replaced the whole panel, so the clock has to be re-hooked to the fresh bar
+    if(sub==='fight'&&brawlDuel)brawlDuel.attach(dialog.querySelector('.brawl-charge'))
+    restoreBrawlFocus(focusAct)
+    read=view.read
+    if(speak)say(read)
+    return
+  }
+  if(page==='balloon'){
+    action.innerHTML='';world.showPet(null)
+    game.dataset.mode='dialog'
+    syncBalloons(s)
+    world.setClownBalloons(remainingBalloons(s))
+    const inDialog=dialog.contains(document.activeElement)
+    const focusAct=inDialog?document.activeElement.closest('[data-act]')?.dataset.act||'':(balloonPick?'balloonPick:'+balloonPick:'')
+    const view=balloonPanel(s,{pick:balloonPick})
+    dialog.classList.toggle('again',current===page)
+    dialog.innerHTML=view.html
+    restoreBalloonFocus(focusAct)
+    read=view.read
+    if(speak)say(read)
+    return
+  }
   if(page==='mushroomRound'){
     world.showPet(null)
     read='快点冒出来的蘑菇吧！'
+    groveDrop=null
     grove=playGrove(dialog,s,result=>{
       groveResult=result
       show('mushroomResult')
-      if(result.status==='won'){play('correct');burst('star',12)}
-      else play('retry')
-    },()=>{addXp(s,10);commit()},commit)
+      if(result.status==='won'){
+        play('correct');burst('star',12)
+        if(groveDrop){
+          const drop=groveDrop;groveDrop=null
+          const voice=Array.isArray(read)?read.join(' '):read
+          message(names[drop.item]+' +1',drop.item,2700,(voice?voice+'　':'')+dropVoice(drop))
+          burst(drop.item,5)
+        }
+      }else play('retry')
+    },()=>{addXp(s,10);groveDrop=rollCraftDrop(s,'grove');commit()},commit)
     say(read)
     return
   }
   if(page==='pool'||page==='dig'){
     game.dataset.mode=page
     dialog.innerHTML='';world.showPet(null)
-    mini=seaside(page,{s,world,host:action,save,commit,burst})
+    mini=seaside(page,{s,world,host:action,save,commit,burst,craftDrop:source=>rollCraftDrop(s,source)})
     return
   }
   if(page==='fishing'){
@@ -696,6 +959,34 @@ function show(pageName='',section='',speak=true){
     const next=action.querySelector('[data-act="next"]')
     if(next){next.disabled=true;setTimeout(()=>{next.disabled=false},1250)}
     read=rewardSpeech(result.read)
+    if(speak)say(read)
+    return
+  }
+  if(['paperShelf','paperFold','paperFriends','paperShop'].includes(page)){
+    action.innerHTML='';world.showPet(null)
+    game.dataset.mode='dialog'
+    if(page==='paperFold'){
+      const p=partners[sub],step=s.paper.progress[sub]
+      if(!p||s.paper.folded.includes(sub)||!Number.isInteger(step)){foldQ=null;foldFor='';foldStage='ready'}
+      else if(foldFor!==sub){foldFor=sub;foldStage='ready';foldQ=foldQuestion(s.level||'50',null)}
+      else if(!foldQ||foldQ.done){foldQ=foldQuestion(s.level||'50',foldQ);foldStage='ready'}
+      else if(foldStage==='lift')foldStage='ready'
+    }else{foldQ=null;foldFor='';foldStage='ready'}
+    dialog.classList.toggle('again',current===page)
+    const anim=foldAnim
+    const view=paperPanel(s,page,sub,foldQ,anim,foldStage)
+    foldAnim=-1
+    read=view.read
+    dialog.innerHTML=view.html
+    const guards=[...dialog.querySelectorAll('[data-act^="paperBuy:"]')]
+    if(guards.length){
+      for(const b of guards)b.disabled=true
+      setTimeout(()=>{for(const b of guards)b.disabled=false},400)
+    }
+    if(page==='paperFold'&&anim>=0){
+      const b=dialog.querySelector('[data-act="paperFoldNow"]')
+      if(b){b.disabled=true;setTimeout(()=>{if(b.isConnected)b.disabled=false},450)}
+    }
     if(speak)say(read)
     return
   }
@@ -721,7 +1012,7 @@ function show(pageName='',section='',speak=true){
     setTimeout(()=>{confirm.disabled=false},400)
   }
   if(page==='adopt')world.showPet($('#model'),sub,'none')
-  else if(page==='pets')world.showPet($('#model'),s.active,companion().outfit)
+  else if(page==='pets')world.showPet($('#model'),s.active,companion().outfit,companion().equip)
   else world.showPet(null)
   if(speak&&page!=='settings'&&page!=='recent')say(read)
 }
@@ -783,7 +1074,7 @@ let playingWith='',toyRead='',sleeping=false,lastMood=''
 const gestures=petTouch(patPet,openToys)
 function available(id){
   return (page==='home'||page==='pets')?s.residents.includes(id)
-    :['','store','library','bank','far'].includes(page)&&s.active===id&&canGoOut(companion())
+    :['','store','library','bank','paper','far'].includes(page)&&s.active===id&&canGoOut(companion())
 }
 function touchPet(id,e){
   if(!available(id)||opening||world.playing||playingWith||askBox.open||sleeping)return
@@ -817,6 +1108,7 @@ function drawToys(){
 }
 function openToys({id,place}){
   if(place!==page||!available(id)||askBox.open||world.playing)return
+  if(wildEncounter)endWild(Date.now())
   playingWith=id
   going=false;toDoor=''
   world.cancelMove()
@@ -854,18 +1146,20 @@ function toyAction(act,k,confirmed){
   game.dataset.mode='playing'
   toybox.innerHTML='<div class="toy-title">'+i(k)+s.friends[id].name+' · '+names[k]+'</div>'
   play('throw')
-  world.startPlay({id,outfit:s.friends[id].outfit,toy:k,night,indoors:indoors&&page!=='far',done(){
+  world.startPlay({id,outfit:s.friends[id].outfit,equip:s.friends[id].equip,toy:k,night,indoors:indoors&&page!=='far',done(){
     game.dataset.mode=before
     closeToys()
     const prize=playWithToy(s,id,k)
     if(!prize)return
+    const drop=rollCraftDrop(s,'play')
     commit()
-    if(page==='home'||page==='pets')show(page,sub,false)
+    if(page==='home'||page==='pets'||page==='paper')show(page,sub,false)
     world.celebrate()
     play(k==='duck'?'duck':animals[id].voice)
     const mood=prize.mood?'心情 +'+prize.mood:'心情满啦'
-    message(s.friends[id].name+'　'+mood+(prize.prize?'　毛线 +1':''),'mood',2450,'一起玩，真开心！')
+    message(s.friends[id].name+'　'+mood+(prize.prize?'　毛线 +1':'')+dropNote(drop),'mood',2450,'一起玩，真开心！'+dropVoice(drop))
     burst('heart',9)
+    if(drop)burst(drop.item,5)
     updateLight()
   }})
 }
@@ -889,6 +1183,7 @@ function checkMoods(){
 }
 function bedtime(){
   if(page!=='home'||!sleepUntilMorning(s))return
+  resetBalloonDay(s)
   save()
   sleeping=true
   toast.classList.remove('show')
@@ -926,7 +1221,7 @@ function alignSignal(project){
   toast.style.setProperty('--signal-y',y+'px')
   toast.style.setProperty('--tail',cx-center+'px')
 }
-function onMove(project,p,moving,t,fish,pos,trailPoint,elf){
+function onMove(project,p,moving,t,fish,pos,trailPoint,elf,clown){
   if(page==='trail'){
     const tap=action.querySelector('.trace-hit')
     tap.hidden=going||!trailPoint
@@ -950,7 +1245,14 @@ function onMove(project,p,moving,t,fish,pos,trailPoint,elf){
     if(!nearSong)nextSong=0
     alignDoors(land.children,project,toDoor)
     alignLand(land.lastElementChild,pos,s,moving,night)
-    alignNeighbors(land,project,pos,elf)
+    updateWild(Date.now(),pos,moving)
+    const wildHere=wildEncounter&&world.wildVisible()
+    const wildNear=!!wildHere&&wildCueNear(wildEncounter,pos)
+    if(wildHere){
+      if(wildNear&&!wildEncounter.cueOn){wildEncounter.cueOn=true;world.cheerWild?.()}
+      else if(!wildNear)wildEncounter.cueOn=false
+    }
+    alignNeighbors(land,project,pos,elf,wildNear?{x:wildEncounter.x,z:wildEncounter.z,top:wildEncounter.top}:null,clown)
     const [cx,cz]=mathChest
     const book=project(cx,1.82+.083*Math.sin(2.75*t),cz)
     book[1]=Math.min(book[1],project(cx,1,cz)[1]-25)
@@ -1048,6 +1350,7 @@ function travel(k){
   world.moveTo(...point.land,()=>{
     going=false
     if(k==='woods')toDoor='library'
+    if(k==='paper')toDoor='paper'
     if(night&&['woods','shipyard','cove'].includes(k)){
       restNotice({woods:'library',shipyard:'captain',cove:'mermaid'}[k])
       return
@@ -1056,6 +1359,7 @@ function travel(k){
       if(!s.blessing.surprise){alreadyPrayed();return}
       message('星光蝶在等你','starwing',2100,'跟着星光蝶去找宝藏吧！')
     }else if(k==='mist'&&playerRank(s).level>=30)message('雾散啦！','islands',1700,'雾散啦！点一下桥，去岛外看看吧！')
+    else if(k==='deep'&&!deepUnlocked(playerRank(s).level,s.reefStars))message('深海秘境还没打开','lock',2700,'深海秘境要三十级，还要先去美人鱼那里解开一个海底谜题哦。')
     else if(k==='bank')message(point.name+'到啦！',point.icon,1750) // 星光时间银行到站提示不朗读
     else message(k==='mist'?'30 级雾散':point.name,point.icon,1750,point.line)
     play('open')
@@ -1069,16 +1373,20 @@ function pickTree(id){
     message('今天收完啦，明天再来',id,2600,fruit?'今天的苹果都摘完啦，明天再来吧！':'今天的木头都捡完啦，明天再来吧！')
     return
   }
+  if(wildEncounter)endWild(Date.now())
   going=true;toDoor=''
   world.moveTo(...tree.land,()=>{
     going=false
     if(page||!gather(s,id))return
     lastPick=performance.now()
+    const drop=rollCraftDrop(s,'gather')
     commit();play(fruit?'grow':'collect')
     const n=remainingHarvest(s,id)
-    message(names[id]+' +1　'+(n?'还剩 '+n:'明天再来'),id,2050,fruit?'摘到一个苹果！':'捡到一根木头！')
+    message(names[id]+' +1'+(n?'　还剩 '+n:'　明天再来')+dropNote(drop),id,drop?2700:2050,
+      (fruit?'摘到一个苹果！':'捡到一根木头！')+dropVoice(drop))
     const [x,y]=world.project(tree.tree[0],1.94,tree.tree[1])
     burst('star',6,x,y)
+    if(drop)burst(drop.item,4,x,y)
   },true)
 }
 function meetElf(){
@@ -1176,7 +1484,7 @@ function run(value,confirmed=false){
   if(value==='parents'){hush();family.open();return}
   if(value==='customize'&&page==='settings'){customize();return}
   if(!world||world.playing||sleeping)return
-  const [act,k]=value.split(':')
+  const [act,k]=parseAction(value)
   if(page==='taskLock'){
     if(act==='taskCancel'||value==='exit'){
       if(confirmed){cancelTaskLockFlow();return}
@@ -1185,7 +1493,7 @@ function run(value,confirmed=false){
       askFirst(askBox,['back','要取消这个任务吗？','取消后会回到今天的任务列表，任务下次还可以重新开始。','取消任务'],()=>run('taskCancel',true),{speak:false})
       return
     }
-    if(act!=='taskFinish')return
+    if(act!=='taskFinish'&&act!=='taskSpeak')return
   }
   const before=page
   updateLight()
@@ -1221,7 +1529,7 @@ function run(value,confirmed=false){
   }
   if(act==='trick'||act==='care'){touchPet(k||s.active);return}
   gestures.cancel()
-  if(act!=='count'&&act!=='scoop'&&act!=='pluck')play('tap')
+  if(act!=='count'&&act!=='scoop'&&act!=='pluck'&&act!=='paperFoldNow'&&act!=='wildPk'&&act!=='brawlStart'&&act!=='brawlAnswer'&&act!=='balloonRelease')play('tap')
   if(act==='door'&&restNotice(k)||['mermaid','captain'].includes(act)&&restNotice(act))return
   if(act==='shop'&&restNotice('store'))return
   if(night&&['seekElf','findLeaf','elf','exchange','redeem'].includes(act)){restNotice('elf');return}
@@ -1232,6 +1540,11 @@ function run(value,confirmed=false){
   }
   if(act==='mist'&&playerRank(s).level<30){
     message('30 级开启岛外世界','lock',2800,nameOf(s)+'长到三十级，雾就会散去啦！')
+    return
+  }
+  if(act==='deep'&&!deepUnlocked(playerRank(s).level,s.reefStars)){
+    if(playerRank(s).level<30)message('30 级开启深海秘境','lock',2900,nameOf(s)+'长到三十级，海沟的浪就会打开啦！')
+    else message('先解开一个海底谜题','mermaid',3300,nameOf(s)+'先去美人鱼那里解开一个海底谜题，海沟就会为你打开啦！')
     return
   }
   if(act==='upstairs'&&!canVisitKingdom(s)){
@@ -1259,6 +1572,10 @@ function run(value,confirmed=false){
   if(reefAction&&['symbol','reefCell','resetReef','reefHint','say'].includes(act)){
     if(act==='say'&&!s.sound){s.sound=true;configureAudio(s);commit()}
     reefAction(act,Number(k));return
+  }
+  if(deepAction&&['deepPick','deepGoQuiz','deepAns','deepNext','deepBack','deepDex','deepDexBack','deepCard','say'].includes(act)){
+    if(act==='say'&&!s.sound){s.sound=true;configureAudio(s);commit()}
+    deepAction(act,k);return
   }
   if(mini&&page==='dig'&&act==='basket'){show('basket','dig');return}
   if(mini&&act!=='exit'){
@@ -1291,6 +1608,20 @@ function run(value,confirmed=false){
       }
       break
     }
+    case 'taskSpeak':{
+      const task=taskInToday(k)
+      if(!task)break
+      if(!s.sound){s.sound=true;configureAudio(s);commit()}
+      say(taskSpeech(task))
+      break
+    }
+    case 'achSpeak':{
+      const achievement=listAchievements(s.starBank,'all').find(item=>item.id===k)
+      if(!achievement)break
+      if(!s.sound){s.sound=true;configureAudio(s);commit()}
+      say(achievementSpeech(achievement,today()))
+      break
+    }
     case 'starAchieve':
       confirmAchievementFlow(k)
       break
@@ -1309,10 +1640,154 @@ function run(value,confirmed=false){
       },true)
       break
     case 'door':
-      if(!page&&['home','store','library','bank'].includes(k)){
+      if(!page&&['home','store','library','bank','paper'].includes(k)){
         room=k;show(room);play('open')
       }
       break
+    case 'paperShelf':if(room==='paper')show('paperShelf');break
+    case 'paperFriends':if(room==='paper')show('paperFriends');break
+    case 'paperShop':if(room==='paper')show('paperShop');break
+    case 'paperStart':{
+      if(room!=='paper')break
+      const res=startFold(s,k)
+      if(!res.ok){
+        if(res.reason==='materials'){
+          const text=Object.entries(res.missing).map(([item,n])=>names[item]+'还差 '+n+' 张').join('，')
+          message(text,'paper',2600,text+'。可以去材料篮补买，或者探索小岛找一找。')
+          play('retry')
+        }
+        break
+      }
+      foldFor=k;foldQ=null;foldAnim=-1;foldStage='ready'
+      commit()
+      show('paperFold',k)
+      play('fold')
+      break
+    }
+    case 'paperContinue':
+      if(room==='paper'&&partners[k]&&!s.paper.folded.includes(k)&&Number.isInteger(s.paper.progress[k]))show('paperFold',k)
+      break
+    case 'paperFoldNow':{
+      if(room!=='paper'||page!=='paperFold'||foldFor!==sub||!foldQ||foldQ.done||foldStage!=='ready'||!partners[sub])break
+      foldStage='lift'
+      const btn=dialog.querySelector('[data-act="paperFoldNow"]')
+      if(btn)btn.disabled=true
+      dialog.querySelector('.paper-stage')?.classList.add('lifting')
+      play('paperLift')
+      const id=sub
+      foldTimer=setTimeout(()=>{
+        if(page!=='paperFold'||foldFor!==id||foldStage!=='lift')return
+        foldStage='quiz'
+        show('paperFold',id,false)
+        play('paperPop')
+        say(read)
+      },430)
+      break
+    }
+    case 'paperAnswer':{
+      if(room!=='paper'||page!=='paperFold'||foldFor!==sub||!foldQ||foldStage!=='quiz'||!partners[sub])break
+      const r=checkFoldAnswer(foldQ,Number(k))
+      if(r===null)break
+      if(!r){
+        play('retry')
+        const btn=dialog.querySelector('[data-act="paperAnswer:'+k+'"]')
+        if(btn){btn.disabled=true;btn.classList.add('oops')}
+        const feedback=$('#quiz-feedback')
+        if(feedback)feedback.textContent='再试一次'
+        say('再试一次，你可以的。')
+        break
+      }
+      const stepBefore=s.paper.progress[sub]
+      const adv=advanceFold(s,sub)
+      if(!adv.ok){foldQ=null;foldFor='';foldStage='ready';show('paperFold',sub,false);break}
+      for(const b of dialog.querySelectorAll('.paper-question .num'))b.disabled=true
+      dialog.querySelector('.paper-question')?.classList.add('finishing')
+      if(adv.done){
+        addXp(s,adv.rewards.xp)
+        commit()
+        foldQ=null
+        const layer=dialog.querySelector('.fold-layer.now')
+        if(layer){layer.classList.remove('now','lifted');layer.classList.add('done','fold-in')}
+        const dot=dialog.querySelectorAll('.paper-progress > span')[stepBefore]
+        if(dot){dot.classList.remove('now');dot.classList.add('done')}
+        const label=dialog.querySelector('.paper-progress b')
+        if(label)label.textContent='折好啦！'
+        dialog.querySelector('.paper-lift-tag')?.remove()
+        dialog.querySelector('.paper-stage')?.classList.add('grow')
+        play('fold')
+        burst('star',8)
+        const id=sub
+        foldFinish=setTimeout(()=>{
+          if(page!=='paperFold'||foldFor!==id)return
+          foldQ=null;foldFor='';foldStage='ready'
+          world.celebrate();burst('star',16);play('correct')
+          show('paperFold',id,false)
+          const voice=[partners[id].name+'折好啦！']
+          if(adv.rewards.coins)voice.push('金币加'+adv.rewards.coins+'！')
+          if(adv.unlockedNext)voice.push('解锁了新的图纸：'+partners[adv.unlockedNext].name+'！')
+          voice.push('它会跟着你散步哦！')
+          if(toast.classList.contains('upgrade')&&toast.classList.contains('show'))say(voice)
+          else message(partners[id].name+'折好啦！'+(adv.rewards.coins?'　金币 +'+adv.rewards.coins:''),'paper',3200,voice)
+        },460)
+        break
+      }
+      const prev=foldQ
+      commit()
+      foldFor=sub
+      foldAnim=adv.step-1
+      foldStage='ready'
+      foldQ=foldQuestion(s.level||'50',prev)
+      play('fold')
+      burst('paper',6)
+      show('paperFold',sub,false)
+      message('答对啦！折好一下啦','scissors',1500)
+      break
+    }
+    case 'paperUnlock':{
+      if(room!=='paper')break
+      const res=unlockWithCoins(s,k)
+      if(!res.ok){
+        if(res.reason==='coins')notEnough()
+        break
+      }
+      commit();burst('star',10);play('correct')
+      show('paperShelf','',false)
+      message('解锁了'+partners[k].name+'的图纸','paper',2400,'解锁了'+partners[k].name+'的图纸，快去折一只吧！')
+      break
+    }
+    case 'paperBuy':{
+      if(room!=='paper'||page!=='paperShop')break
+      const res=buyMaterial(s,k)
+      if(!res.ok){
+        if(res.reason==='coins')notEnough()
+        break
+      }
+      commit();play('buy')
+      show('paperShop','',false)
+      message(names[k]+' +1',k,1800,'买到一张'+names[k]+'啦。')
+      break
+    }
+    case 'paperFollow':{
+      if(room!=='paper'||!setActivePartner(s,k))break
+      commit();play('love')
+      if(page==='paperFold')show('paperFold',sub,false)
+      else if(page==='paperFriends')show('paperFriends','',false)
+      else if(page==='paperShelf')show('paperShelf','',false)
+      else show('paper','',false)
+      message(partners[k].name+'跟着你散步啦','paw',2200,'它会在小岛上跟着你散步哦。')
+      break
+    }
+    case 'paperRest':{
+      if(room!=='paper')break
+      const id=activePartner(s)
+      if(!id||!setActivePartner(s,''))break
+      commit();play('love')
+      if(page==='paperFold')show('paperFold',sub,false)
+      else if(page==='paperFriends')show('paperFriends','',false)
+      else show('paper','',false)
+      message(partners[id].name+'留在工坊休息啦','bed',2100,'它留在工坊休息啦，想带它出门，再来伙伴架找它吧。')
+      break
+    }
     case 'mermaid':if(!page)show('ocean');break
     case 'reef':if(page==='ocean'&&['1','2','3'].includes(k))show('reef',k);break
     case 'field':if(!page)show('garden');break
@@ -1332,8 +1807,77 @@ function run(value,confirmed=false){
       break
     case 'sail':if(s.ownsShip&&page==='captain')show('sailing');break
     case 'elf':meetElf();break
+    case 'clownNpc':
+      if(!page&&!opening){
+        if(wildEncounter)endWild(Date.now())
+        going=true;toDoor=''
+        world.approachClown(()=>{
+          going=false
+          if(page)return
+          world.greetClown()
+          play('love')
+          show('balloon')
+        })
+      }
+      break
+    case 'balloonPick':{
+      if(page!=='balloon')break
+      if(!balloonByKey(k)||!remainingBalloons(s).includes(k))break
+      balloonPick=k
+      show('balloon','',false)
+      break
+    }
+    case 'balloonWalkNpc':{
+      play('tap')
+      world.balloonWalk()
+      break
+    }
+    case 'balloonRideNpc':{
+      play('tap')
+      show('balloonride')
+      break
+    }
+    case 'balloonRideGo':{
+      if(page!=='balloonride')break
+      if(!ticketBalloon(s)){play('retry');message('金币不够啦，去答题赚金币吧！','coin',2400,'金币不够啦，去答题赚金币吧！');break}
+      commit()
+      show('','',false)
+      if(world.setBalloonRide(()=>{
+        play('collect')
+        message('降落啦！欢迎再来！','hotair',2600,'热气球稳稳落地啦！')
+      }))play('balloonUp')
+      else{
+        s.coins+=BALLOON_RIDE.price
+        commit()
+        show('balloonride')
+        message('现在还不能起飞哦','hotair',2000,'现在还不能起飞哦')
+      }
+      break
+    }
+    case 'balloonRelease':{
+      if(page!=='balloon'||!balloonPick)break
+      const color=balloonPick,info=balloonByKey(color)
+      const res=releaseBalloon(s,color)
+      if(!res.ok){
+        play('retry')
+        balloonPick='';show('balloon','',false)
+        break
+      }
+      balloonPick=''
+      play('balloonUp')
+      world.releaseClownBalloon(color,()=>{
+        burst('balloon',10)
+        world.celebrate()
+        message(info.name+'气球飞上天啦！','balloon',2200,info.name+'气球飞上天啦！')
+        world.setClownBalloons(remainingBalloons(s))
+      })
+      commit()
+      show()
+      break
+    }
     case 'mushrooms':
       if(!page){
+        if(wildEncounter)endWild(Date.now())
         going=true
         toDoor=''
         world.moveTo(...gladeLand,()=>{going=false;show('mushrooms')},true)
@@ -1386,7 +1930,7 @@ function run(value,confirmed=false){
       break
     case 'offer':
       if(page==='shop'&&room==='store'){
-        const items={food:cans,play:toys,dress:gear}[sub]
+        const items={food:cans,play:toys,dress:gear,equip:Object.keys(equips)}[sub]
         if(items?.includes(k)&&(sub==='food'||!s.bag[k])){
           aisle=sub;show('offer',k)
         }
@@ -1415,6 +1959,7 @@ function run(value,confirmed=false){
       break
     case 'go':travel(k);break
     case 'mist':if(!page)show('far','outside');break
+    case 'deep':if(!page)show('deep');break
     case 'skill':say(skillSpeech[Number(k)]);break
     case 'summon':{
       if(page!=='pets'||s.active!=='unicorn'||s.kingdom.summoned===today())break
@@ -1459,9 +2004,24 @@ function run(value,confirmed=false){
       else if(!canGoOut(companion()))message(companion().name+'饿了，留在家里休息','satiety',2800,'伙伴饿啦，回家喂点好吃的吧！')
       break
     case 'exit':
+      if(page==='brawl'){
+        if(sub==='dex'){
+          if(brawlDexBack==='brawl'&&brawlWild){
+            // The clock freezes while the dex is open. If the round it was revealing
+            // settled while we were away there is no clock left, so deal a fresh one.
+            // A finished fight still routes through 'result', which show() downgrades
+            // to 'pick' when there was no loot to hand out.
+            if(brawlBattle&&!brawlBattle.over&&!brawlDuel)beginBrawlRound()
+            else show('brawl',brawlBattle?(brawlBattle.over?'result':'fight'):'pick',false)
+          }
+          else show(brawlDexBack==='guide'?'guide':'')
+        }else show('')
+        break
+      }
       if(page==='far'&&sub==='palace')show('far','kingdom')
       else if(page==='far')show(sub==='kingdom'&&!night?'library':'')
       else if(page==='reef')show('ocean')
+      else if(page==='deep')show('')
       else if(page==='cropQuiz')show('garden','',false)
       else if(page==='offer')show('shop',aisle,false)
       else if(page==='basket'&&sub==='dig')show('dig')
@@ -1481,8 +2041,7 @@ function run(value,confirmed=false){
       if(page==='basket'&&(ingredients.includes(k)||species.includes(k))){play('bubble');say(names[k]+'。')}
       break
     case 'say':
-      // 星光时间银行相关页面不触发语音（防御旧入口残留的 say 动作）。
-      // 只按 page 判断：从银行房间打开设置等非星光页面时仍应能朗读。
+      // 银行和任务页有独立朗读按钮，通用按钮只负责其他页面。
       if(['bank','starTasks','taskLock','starBank'].includes(page))break
       if(!s.sound){s.sound=true;configureAudio(s);commit()}
       say(kingdomVisit?.read()||read)
@@ -1496,6 +2055,14 @@ function run(value,confirmed=false){
       if(s.sound)play('open')
       break
     case 'level':s.level=k;q=null;notifyChanged('已选好难度','check');break
+    case 'theme':{
+      if(!THEMES.includes(k)||s.theme===k)break
+      s.theme=k
+      world.setTheme(s.theme)
+      notifyChanged(k==='christmas'?'圣诞主题来啦！':'换回正常主题啦！',k==='christmas'?'snow':'check','open',
+        k==='christmas'?'圣诞主题来啦！小岛和房间都换上新装扮啦！':'换回平常的小岛啦！')
+      break
+    }
     case 'backup':backup();break
     case 'restore':loadSave();break
     case 'confirm':confirmRestore();break
@@ -1517,11 +2084,16 @@ function run(value,confirmed=false){
       if(result===null)break
       if(result){
         q.reward=result
+        const drop=page==='fishing'&&!result.miss?rollCraftDrop(s,'fishing'):null
         if(!result.miss)world.celebrate()
         commit();show(page)
         if(result.miss)play('retry')
         else{
           burst(result.rewarded?'coin':'star',result.bonus?24:10);play('correct')
+          if(drop){
+            message(names[drop.item]+' +1',drop.item,2300,dropVoice(drop))
+            burst(drop.item,5)
+          }
         }
       }else{
         game.querySelector('[data-act="hint"]')?.remove()
@@ -1540,7 +2112,7 @@ function run(value,confirmed=false){
       const can=cans.includes(k)
       if(room!=='store'||page!=='offer'||sub!==k)break
       if(!buy(s,k)){notEnough();break}
-      aisle=can?'food':gear.includes(k)?'dress':'play'
+      aisle=can?'food':Object.hasOwn(equips,k)?'equip':gear.includes(k)?'dress':'play'
       commit();world.celebrate();show('shop',aisle,false)
       play('buy');message(names[k]+' +1',k,1900,'买到'+names[k]+'啦。')
       break
@@ -1580,6 +2152,13 @@ function run(value,confirmed=false){
       if(k!=='none'&&(!gear.includes(k)||!s.bag[k]))break
       companion().outfit=k;commit();show('pets','dress',false)
       play('love');world.celebrate();break
+    case 'equip':{
+      if(page!=='pets'||sub!=='gear'||!k)break
+      const [slot,item='']=parseAction(k)
+      if(!Object.hasOwn(equipSlots,slot)||!equip(s,slot,item==='none'?'':item))break
+      commit();show('pets','gear',false)
+      play('love');world.celebrate();break
+    }
     case 'make':
       if(room==='home'&&page==='dish'&&sub===k&&startCooking(s,k)){
         commit();show('cooking')
@@ -1607,8 +2186,11 @@ function run(value,confirmed=false){
       const plot=s.plots[Number(k)]
       if(garden(s,Number(k),act)){
         if(act!=='water'){
-          notifyChanged(names[plot.kind]+' +'+(act==='harvest'?3:2),plot.kind,'collect','收获啦，可以去喂伙伴了。')
+          const drop=rollCraftDrop(s,'harvest')
+          notifyChanged(names[plot.kind]+' +'+(act==='harvest'?3:2)+dropNote(drop),plot.kind,'collect',
+            '收获啦，'+(drop?'还找到一张'+names[drop.item]+'！':'')+'可以去喂伙伴了。')
           burst(plot.kind,8)
+          if(drop)burst(drop.item,5)
         }else watered()
       }
       break
@@ -1621,6 +2203,72 @@ function run(value,confirmed=false){
       }
       break
     case 'gather':pickTree(k);break
+    case 'wildPk':
+      if(page||!wildEncounter)break
+      brawlWild=wildEncounter.wild;brawlBattle=null;brawlFinished=null;brawlLast=null;brawlBusy=false;brawlDexBack=''
+      brawlQuiz=null;brawlHintUsed=false;brawlDuel?.stop();brawlDuel=null;stopBrawlTicker()
+      brawlAlly=defaultAlly(s)
+      brawlFresh=true
+      endWild(Date.now(),false)
+      show('brawl','pick');play('brawlOpen')
+      break
+    case 'brawlPick':{
+      if(page!=='brawl'||sub!=='pick')break
+      const a=allyStats(s,k)
+      if(!a)break
+      brawlAlly=a.id
+      show('brawl','pick',false)
+      say(a.name+'，体力 '+a.hp+'，攻击 '+a.atk+'，速度 '+a.spd+'。')
+      break
+    }
+    case 'brawlStart':{
+      if(page!=='brawl'||sub!=='pick'||!brawlWild||brawlBattle)break
+      const ally=allyStats(s,brawlAlly)||allyStats(s,defaultAlly(s))
+      if(!ally)break
+      brawlAlly=ally.id
+      brawlBattle=createBattle(ally,brawlWild)
+      brawlLast=null;brawlFinished=null;brawlBusy=false;brawlHintUsed=false
+      brawlDuel?.stop();brawlDuel=null;stopBrawlTicker()
+      play('brawlOpen');beginBrawlRound()
+      break
+    }
+    case 'brawlAnswer':{
+      if(page!=='brawl'||sub!=='fight'||!brawlQuiz||!brawlDuel||brawlBusy)break
+      if(!brawlBattle||brawlBattle.over)break
+      if(brawlDuel.remaining()<=0){settleBrawl('timeout');break}
+      const idx=Number(k),q=brawlQuiz.question
+      if(!q||!Number.isInteger(idx)||q.options[idx]===undefined||brawlQuiz.elim.includes(idx))break
+      const right=q.options[idx]===q.answer
+      // The verdict is drawn from state on the settle render, so the mark survives
+      // the panel repaint instead of being wiped by it.
+      brawlQuiz.picked=idx
+      play(right?'correct':'retry')
+      settleBrawl(right?'correct':'wrong')
+      break
+    }
+    case 'brawlHint':{
+      // One lifeline per duel, not per round: it replaces the old defend option, and
+      // refilling it every round would make stalling for time the better play.
+      if(page!=='brawl'||sub!=='fight'||!brawlQuiz||!brawlDuel||brawlBusy||brawlHintUsed)break
+      const q=brawlQuiz.question
+      const wrong=q.options.map((n,i)=>n===q.answer?-1:i).filter(i=>i>=0)[0]
+      brawlQuiz.elim=wrong===undefined?[]:[wrong]
+      brawlQuiz.hintUsed=brawlHintUsed=true
+      show('brawl','fight',false)
+      play('collect')
+      say('去掉一个不对的，再想一想！')
+      break
+    }
+    case 'brawlDone':
+      if(page!=='brawl')break
+      show()
+      break
+    case 'brawlDex':
+      if(page==='brawl')brawlDexBack='brawl'
+      else if(page==='guide')brawlDexBack='guide'
+      else break
+      show('brawl','dex')
+      break
     default:
       if(act==='math'&&page==='math'){say(read);break}
       if(act==='shop')aisle=k
@@ -1657,20 +2305,32 @@ function updatePot(now){
 function tick(){
   if(locked)return
   const now=Date.now()
+  if(wildEncounter&&now>=wildEncounter.expiresAt)endWild(now)
   rollStarBankDay()
   updateLight()
   diving?.tick()
   checkMoods()
   if(!opening&&loaded&&(s.daily.date!==today()||!s.daily.login)){
+    syncBalloons(s)
+    world.setClownBalloons(remainingBalloons(s))
     if(page==='trail'&&s.blessing.date!==today())show()
     claimLogin()
     kingdomVisit?.newDay()
     if(page==='pets'&&s.active==='unicorn'&&!playingWith)show(page,sub,false)
     if(page==='fishing')q=question(s)
     mini?.refreshHint()
-    if(!playingWith&&['math','fishing','cropQuiz','settings','garden','shop','friends','store','rewards','mushrooms','mushroomResult'].includes(page))show(page,sub,false)
+    if(page==='balloon'){balloonPick='';show('balloon','',false)}
+    if(!playingWith&&['math','fishing','cropQuiz','settings','garden','shop','friends','store','rewards','mushrooms','mushroomResult','paperShelf','paperFold','paperFriends','paperShop','deep','brawl'].includes(page))show(page,sub,false)
   }
   if(!opening&&loaded)updatePot(now)
+  // The ride peek parks a fat golden pill at the bottom edge while the girl
+  // strolls close to the balloon seller.
+  if(!opening&&loaded&&!page&&!sleeping&&world){
+    const pk=action.querySelector('.ride-peek')
+    const near=world.balloonNear()
+    if(near&&!pk)action.insertAdjacentHTML('beforeend','<div class="ride-peek">'+button('balloonRideNpc',i('hotair')+'乘坐热气球','ride-go','乘坐热气球')+'</div>')
+    else if(!near&&pk)pk.remove()
+  }
   checkCropTime()
   let ready=false
   for(const el of dialog.querySelectorAll('[data-clock]')){
@@ -1700,6 +2360,7 @@ function start(){
   const onReady=()=>welcome.classList.add('ready')
   world=makeWorld({canvas:$('#scene'),onTap,onMove,onReady})
   world.setNight(night,true)
+  world.setTheme(s.theme)
   rememberLevel();redraw()
   configureAudio({sound:s.sound,music:true})
   playLimit.pause()
@@ -1719,7 +2380,7 @@ function start(){
   },true)
   game.addEventListener('click',ev=>{
     const btn=ev.target.closest('[data-act]')
-    if(!page&&btn?.matches('.gather-tree,.green-door')){
+    if(!page&&btn?.matches('.gather-tree,.green-door,.front-door[data-act="door:paper"]')){
       const actor=world.actorBehindTree(btn.dataset.act.split(':')[1],ev.clientX,ev.clientY)
       if(actor)return onTap(actor,ev)
     }
@@ -1736,15 +2397,20 @@ function start(){
     else if(ev.target===dialog)run('exit')
   })
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){heartCue?.pause(performance.now());gestures.cancel();nightSignal()}
-    else{heartCue?.resume(performance.now());tick()}
+    if(document.hidden){heartCue?.pause(performance.now());gestures.cancel();nightSignal();brawlDuel?.setPaused(true)}
+    else{
+      heartCue?.resume(performance.now());tick()
+      // Hold the clock for one more frame after the tab comes back: that first frame
+      // is where the whole hidden gap would otherwise be billed to the child.
+      if(brawlDuel)requestAnimationFrame(()=>brawlDuel?.setPaused(false))
+    }
   })
   document.addEventListener('keydown',e=>{
     if(locked||document.querySelector('dialog[open]'))return
     if(e.key==='Escape')run('exit')
     else if(e.key==='Enter'&&page==='rename')run('saveName')
   })
-  window.addEventListener('resize',()=>{if(page==='ocean')alignOcean(action,oceanSpots(innerWidth,innerHeight))})
+  window.addEventListener('resize',()=>{if(page==='ocean')alignOcean(action,oceanSpots(innerWidth,innerHeight));if(page==='deep')alignDeep(action,deepSpots(innerWidth,innerHeight))})
   if(taskLock&&taskLockIsValid()&&!onboardingRequired&&s.profile&&!playLimit.snapshot().locked){
     playLimit.hold('task')
     enterIsland()

@@ -144,7 +144,9 @@
 .fox-bonus{font-size:clamp(14px,2vmin,18px);background:#ffce62;box-shadow:0 3px #cf752b;border-radius:18px;gap:3px;padding:6px 1px;min-height:45px;flex-wrap:wrap}
 .fox-bonus .icon{width:1.55em;height:1.55em}
 .fox-crop>.card{width:100%}
-.hunger-tag{position:absolute;top:calc(100% + 15px);left:0;padding:.18em .68em;gap:5px;white-space:nowrap;border:2px solid white;border-radius:26px;background:#ffdf99;color:#8b4022;box-shadow:0 3px #cb7037;font-size:clamp(14px,2vmin,18px)}
+.hunger-tag{position:absolute;top:calc(var(--hud) * 1.4 + var(--clock-drop) + 54px);left:0;padding:.18em .68em;gap:5px;white-space:nowrap;border:2px solid white;border-radius:26px;background:#ffdf99;color:#8b4022;box-shadow:0 3px #cb7037;font-size:clamp(14px,2vmin,18px);min-height:44px;transition:top .16s ease-out}
+body:has(.play-bubble:not([hidden])) .hunger-tag{top:calc(var(--hud) * 1.4 + var(--clock-drop) + 112px)}
+@media (prefers-reduced-motion:reduce){.hunger-tag{transition:none}}
 .resident .needs-food{background:#ffe588!important;color:#9a381c!important}
 .mini .pet-serving .under{padding-inline:6px;gap:7px;font-size:clamp(13px,1.86vmin,16px)}
 .pet-serving em{display:flex;align-items:center;gap:1px;color:#257553;font-style:normal}
